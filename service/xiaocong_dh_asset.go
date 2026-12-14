@@ -27,6 +27,7 @@ const (
 
 	XiaocongAssetErrLegacyNoSource    = "ASSET_LEGACY_NO_SOURCE"
 	XiaocongAssetErrRecloning         = "ASSET_RECLONING"
+	XiaocongAssetErrRecloneFailed     = "ASSET_RECLONE_FAILED"
 	XiaocongAssetErrChannelUnavail    = "ASSET_CHANNEL_UNAVAILABLE"
 	XiaocongAssetErrNotFound          = "ASSET_NOT_FOUND"
 	xiaocongAssetSourceArchiveMaxSize = 100 << 20 // 100 MB
@@ -376,11 +377,36 @@ func ResolveXiaocongAssetForRequest(ctx context.Context, userID int, assetType, 
 	}
 
 	targetChannel := channels[0]
+	nowUnix := time.Now().Unix()
+	for _, b := range bindings {
+		if b.ChannelId == targetChannel.Id && b.Status == model.XiaocongDHBindingStatusFailed && strings.TrimSpace(b.LastError) != "" {
+			// Surface recent failure reason directly instead of silently clearing last_error and looping forever.
+			if nowUnix-b.UpdatedAt < 300 {
+				return nil, &XiaocongAssetError{
+					HTTPStatus: http.StatusConflict,
+					Code:       XiaocongAssetErrRecloneFailed,
+					AssetID:    asset.AssetID,
+					ChannelID:  targetChannel.Id,
+					Message:    fmt.Sprintf("该克隆资产自动同步至当前上游账号失败：%s（请稍后重试或重新上传素材克隆）", strings.TrimSpace(b.LastError)),
+					ActionHint: "reclone_upload",
+				}
+			}
+		}
+	}
 	retrySec := 15
 	if asset.Type == model.XiaocongDHAssetTypeAvatar {
 		retrySec = 45
 	}
-	_, _ = TriggerAsyncXiaocongAssetReclone(asset, targetChannel)
+	if _, triggerErr := TriggerAsyncXiaocongAssetReclone(asset, targetChannel); triggerErr != nil {
+		return nil, &XiaocongAssetError{
+			HTTPStatus: http.StatusConflict,
+			Code:       XiaocongAssetErrRecloneFailed,
+			AssetID:    asset.AssetID,
+			ChannelID:  targetChannel.Id,
+			Message:    fmt.Sprintf("启动克隆资产自动同步失败：%s", triggerErr.Error()),
+			ActionHint: "reclone_upload",
+		}
+	}
 	return nil, &XiaocongAssetError{
 		HTTPStatus:    http.StatusConflict,
 		Code:          XiaocongAssetErrRecloning,
@@ -448,12 +474,14 @@ func ExecuteInternalXiaocongAssetReclone(ctx context.Context, asset *model.Xiaoc
 	}
 	path, body, buildErr := buildInternalNiwaaiCloneRequest(asset, params)
 	if buildErr != nil {
+		common.SysError(common.LogText("xiaocong dh asset reclone build failed asset=%s channel=%d: %s", asset.AssetID, targetChannel.Id, buildErr.Error()))
 		_ = model.MarkXiaocongDHBindingFailed(asset.AssetID, targetChannel.Id, buildErr.Error())
 		return buildErr
 	}
 
 	envelope, callErr := callNiwaaiInternal(ctx, baseURL, appID, secret, http.MethodPost, path, body)
 	if callErr != nil {
+		common.SysError(common.LogText("xiaocong dh asset reclone upstream failed asset=%s channel=%d path=%s: %s", asset.AssetID, targetChannel.Id, path, callErr.Error()))
 		_ = model.MarkXiaocongDHBindingFailed(asset.AssetID, targetChannel.Id, callErr.Error())
 		return callErr
 	}
@@ -461,6 +489,7 @@ func ExecuteInternalXiaocongAssetReclone(ctx context.Context, asset *model.Xiaoc
 	upstreamID := extractNiwaaiClonedID(asset.Type, envelope["data"])
 	if upstreamID == "" {
 		err := fmt.Errorf("NiwaAI re-clone returned no asset id")
+		common.SysError(common.LogText("xiaocong dh asset reclone empty id asset=%s channel=%d", asset.AssetID, targetChannel.Id))
 		_ = model.MarkXiaocongDHBindingFailed(asset.AssetID, targetChannel.Id, err.Error())
 		return err
 	}
