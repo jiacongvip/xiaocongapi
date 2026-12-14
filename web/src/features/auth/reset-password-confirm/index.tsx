@@ -174,7 +174,7 @@ export function ResetPasswordConfirm({
           )}
 
           <Button
-            className='w-full'
+            className='xc-auth-submit w-full justify-center'
             onClick={
               newPassword
                 ? () => navigate({ to: '/sign-in', replace: true })

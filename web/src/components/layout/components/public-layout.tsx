@@ -30,11 +30,17 @@ type PublicLayoutProps = {
   showNotifications?: boolean
   logo?: React.ReactNode
   siteName?: string
+  className?: string
+  variant?: 'default' | 'marketing' | 'platform'
 }
 
 export function PublicLayout(props: PublicLayoutProps) {
+  const isMarketing = props.variant === 'marketing' || props.variant === 'platform'
+
   return (
-    <div className='bg-background text-foreground relative min-h-svh overflow-x-clip'>
+    <div className={`${isMarketing ? '' : 'bg-background text-foreground '}relative min-h-svh overflow-x-clip ${props.className ?? ''}`}>
+
+      {isMarketing ? null : (
       <PublicHeader
         navContent={props.navContent}
         navLinks={props.navLinks}
@@ -45,6 +51,7 @@ export function PublicLayout(props: PublicLayoutProps) {
         siteName={props.siteName}
         {...props.headerProps}
       />
+      )}
 
       {props.showMainContainer !== false ? (
         <main className='container px-4 py-6 pt-20 md:px-4'>

@@ -22,6 +22,8 @@ import type { ColumnDef } from '@tanstack/react-table'
 import { useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { Button } from '@/components/ui/button'
+
 import {
   DataTablePage,
   DataTableRow,
@@ -160,7 +162,7 @@ export function UsageLogsTable({ logCategory }: UsageLogsTableProps) {
     ],
   })
 
-  const { data, isLoading, isFetching } = useQuery({
+  const { data, isLoading, isFetching, isError, refetch } = useQuery({
     queryKey: [
       'logs',
       logCategory,
@@ -226,6 +228,29 @@ export function UsageLogsTable({ logCategory }: UsageLogsTableProps) {
   })
 
   const isCommon = logCategory === 'common'
+
+  if (isError && !isFetching) {
+    return (
+      <div className='flex h-full min-h-0 flex-col gap-4'>
+        {isCommon ? (
+          <CommonLogsFilterBar table={table} />
+        ) : (
+          <TaskLogsFilterBar table={table} logCategory={logCategory} />
+        )}
+        <div className='xc-inline-status'>
+          <p className='text-destructive'>{t('Failed to load logs')}</p>
+          <Button
+            type='button'
+            variant='outline'
+            size='sm'
+            onClick={() => void refetch()}
+          >
+            {t('Retry')}
+          </Button>
+        </div>
+      </div>
+    )
+  }
 
   return (
     <DataTablePage

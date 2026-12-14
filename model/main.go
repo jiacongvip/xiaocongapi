@@ -376,6 +376,8 @@ func migrateDB() error {
 		&CasbinRule{},
 		&AuthzRole{},
 		&UserAccessToken{},
+		&XiaocongDHAsset{},
+		&XiaocongDHAssetBinding{},
 	)
 	if err != nil {
 		return err

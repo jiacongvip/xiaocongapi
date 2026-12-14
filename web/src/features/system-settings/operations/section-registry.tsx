@@ -19,6 +19,9 @@ For commercial licensing, please contact support@quantumnous.com
 import { SystemBehaviorSection } from '../general/system-behavior-section'
 import { EmailSettingsSection } from '../integrations/email-settings-section'
 import { MonitoringSettingsSection } from '../integrations/monitoring-settings-section'
+import { QiniuSettingsSection } from '../integrations/qiniu-settings-section'
+import { StudioConfigSection } from '../integrations/studio-config-section'
+import { StyleLibrarySection } from '../integrations/style-library-section'
 import { WorkerSettingsSection } from '../integrations/worker-settings-section'
 import { LogSettingsSection } from '../maintenance/log-settings-section'
 import { PerformanceSection } from '../maintenance/performance-section'
@@ -96,6 +99,21 @@ const OPERATIONS_SECTIONS = [
         }}
       />
     ),
+  },
+  {
+    id: 'qiniu',
+    titleKey: 'Qiniu Storage',
+    build: () => <QiniuSettingsSection />,
+  },
+  {
+    id: 'style-library',
+    titleKey: '公共造型素材库',
+    build: () => <StyleLibrarySection />,
+  },
+  {
+    id: 'studio-config',
+    titleKey: '客户端工作台总控',
+    build: () => <StudioConfigSection />,
   },
   {
     id: 'logs',

@@ -101,11 +101,15 @@ const previousConfig = useSystemConfigStore.getState().config
 let client: QueryClient
 const i18n = createInstance()
 beforeEach(async () => {
-  await i18n.init({
-    lng: 'en',
-    resources: { en },
-    interpolation: { escapeValue: false },
-  })
+  if (!i18n.isInitialized) {
+    await i18n.init({
+      lng: 'en',
+      resources: { en },
+      interpolation: { escapeValue: false },
+    })
+  } else {
+    await i18n.changeLanguage('en')
+  }
   useSystemConfigStore
     .getState()
     .setConfig({ currency: { ...DEFAULT_CURRENCY_CONFIG } })
@@ -117,9 +121,12 @@ beforeEach(async () => {
     { updatedAt: Date.now() + 60_000 }
   )
 })
-afterEach(() => {
+afterEach(async () => {
   client.clear()
   useSystemConfigStore.getState().setConfig(previousConfig)
+  if (i18n.isInitialized && i18n.language !== 'en') {
+    await i18n.changeLanguage('en')
+  }
 })
 function renderPreview(other: LogOtherData, isAdmin = true, type?: number) {
   render(
@@ -430,6 +437,7 @@ test('task log prices use localized unit labels from pricing metadata', async ()
     matched_tier: 'images',
   })
   expect(preview).toHaveTextContent('images · images $0.25/image')
+  i18n.addResourceBundle('zh-CN', 'translation', zh.translation)
   await act(() => i18n.changeLanguage('zh-CN'))
   expect(
     screen.getByRole('button', { name: /images · images/ })

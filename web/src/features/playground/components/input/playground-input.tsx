@@ -16,7 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import {
@@ -27,6 +27,11 @@ import {
 } from '@/components/ai-elements/prompt-input'
 
 import { getSubmittableInputText } from '../../lib'
+import {
+  clearPlaygroundDraft,
+  mergePlaygroundDraft,
+  readPlaygroundDraft,
+} from '@/lib/playground-draft'
 import type {
   ModelOption,
   GroupOption,
@@ -83,6 +88,16 @@ export function PlaygroundInput({
 }: PlaygroundInputProps) {
   const { t } = useTranslation()
   const [text, setText] = useState('')
+
+  useEffect(() => {
+    const draft = readPlaygroundDraft()
+    if (!draft) return
+    setText((current) => mergePlaygroundDraft(current, draft))
+    const timer = window.setTimeout(() => {
+      clearPlaygroundDraft()
+    }, 0)
+    return () => window.clearTimeout(timer)
+  }, [])
 
   const handleSubmit = (message: PromptInputMessage) => {
     const submittableText = getSubmittableInputText(message, disabled)

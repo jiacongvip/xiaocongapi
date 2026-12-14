@@ -18,6 +18,8 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { toast } from 'sonner'
 
+import { shouldSuppressPreviewToasts } from '@ui-preview-runtime'
+
 import {
   getServerErrorMessage,
   getServerErrorSources,
@@ -37,6 +39,7 @@ export function handleServerError(
   presentation?: { title: string; description?: string }
 ): void {
   if (isServerErrorCancelled(error)) return
+  if (shouldSuppressPreviewToasts()) return
   const sources = getServerErrorSources(error)
   const reported = sources.some((source) => reportedErrors.has(source))
   markServerErrorHandled(error)

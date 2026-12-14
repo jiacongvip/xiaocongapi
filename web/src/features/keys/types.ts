@@ -107,9 +107,15 @@ export interface TokenAutoGroupsConfig {
 // Dialog Types
 // ============================================================================
 
+export type CreatedApiKeyResult = {
+  id?: number
+  name: string
+}
+
 export type ApiKeysDialogType =
   | 'create'
   | 'update'
   | 'delete'
   | 'batch-delete'
   | 'cc-switch'
+  | 'created'

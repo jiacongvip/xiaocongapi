@@ -36,11 +36,24 @@ import { useIsSidebarModuleVisible } from '@/hooks/use-sidebar-config'
 import { useUserDisplay } from '@/hooks/use-user-display'
 import { getUserAvatarFallback, getUserAvatarStyle } from '@/lib/avatar'
 import { ROLE } from '@/lib/roles'
+import { cn } from '@/lib/utils'
 import { useAuthStore } from '@/stores/auth-store'
 
 const avatarFallbackClassName = 'font-semibold text-white'
 
-export function ProfileDropdown() {
+type ProfileDropdownProps = {
+  menuAlign?: 'start' | 'center' | 'end'
+  menuSide?: 'top' | 'right' | 'bottom' | 'left'
+  triggerClassName?: string
+  avatarClassName?: string
+}
+
+export function ProfileDropdown({
+  menuAlign = 'end',
+  menuSide = 'bottom',
+  triggerClassName,
+  avatarClassName = 'size-6',
+}: ProfileDropdownProps = {}) {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const [open, setOpen] = useDialogState()
@@ -60,9 +73,14 @@ export function ProfileDropdown() {
     <>
       <DropdownMenu modal={false}>
         <DropdownMenuTrigger
-          render={<Button variant='ghost' className='relative size-6 p-0' />}
+          render={
+            <Button
+              variant='ghost'
+              className={cn('relative p-0', triggerClassName ?? 'size-6')}
+            />
+          }
         >
-          <Avatar className='size-6'>
+          <Avatar className={avatarClassName}>
             <AvatarFallback
               className={`${avatarFallbackClassName} text-[11px]`}
               style={avatarFallbackStyle}
@@ -71,7 +89,12 @@ export function ProfileDropdown() {
             </AvatarFallback>
           </Avatar>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align='end' sideOffset={8} className='w-56'>
+        <DropdownMenuContent
+          align={menuAlign}
+          side={menuSide}
+          sideOffset={8}
+          className='w-56'
+        >
           <div className='flex items-center gap-2 px-1.5 py-1.5'>
             <Avatar className='size-8'>
               <AvatarFallback

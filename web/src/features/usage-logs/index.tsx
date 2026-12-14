@@ -43,9 +43,14 @@ import {
 const route = getRouteApi('/_authenticated/usage-logs/$section')
 const TASK_LOG_SECTIONS = ['drawing', 'task'] as const
 
-const SECTION_META: Record<UsageLogsSectionId, { titleKey: string }> = {
+const SECTION_META: Record<
+  UsageLogsSectionId,
+  { titleKey: string; descriptionKey?: string }
+> = {
   common: {
-    titleKey: 'Common Logs',
+    titleKey: 'Usage',
+    descriptionKey:
+      'Review requests by time range and API key or key name.',
   },
   drawing: {
     titleKey: 'Drawing Logs',
@@ -128,6 +133,11 @@ function UsageLogsContent() {
         <SectionPageLayout.Title>
           {t(pageMeta.titleKey)}
         </SectionPageLayout.Title>
+        {pageMeta.descriptionKey ? (
+          <SectionPageLayout.Description>
+            {t(pageMeta.descriptionKey)}
+          </SectionPageLayout.Description>
+        ) : null}
         <SectionPageLayout.Actions>
           {canManageScope && (
             <Tabs value={viewScope} onValueChange={handleViewScopeChange}>
@@ -151,7 +161,7 @@ function UsageLogsContent() {
                 </TabsList>
               </Tabs>
             )}
-            <div className='min-h-0 flex-1'>
+            <div className='xc-console-table-wrap min-h-0 flex-1'>
               <UsageLogsTable logCategory={activeCategory} />
             </div>
           </div>

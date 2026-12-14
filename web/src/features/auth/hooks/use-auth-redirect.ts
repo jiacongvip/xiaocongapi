@@ -21,8 +21,10 @@ import i18n from 'i18next'
 import { useCallback, useEffect, useRef } from 'react'
 
 import {
+  desktopClaimRedirect,
+  followAuthRedirect,
   getSavedLanguage,
-  sanitizeAuthRedirect,
+  resolvePostLoginRedirect,
 } from '@/features/auth/lib/auth-redirect'
 import { applyAuthBundle, isAuthBundle } from '@/lib/api'
 import { AuthOperationError } from '@/lib/secure-verification'
@@ -63,9 +65,17 @@ export function useAuthRedirect() {
         await i18n.changeLanguage(savedLang)
       }
 
-      const targetPath =
-        sanitizeAuthRedirect(redirectTo, window.location.origin) ?? '/dashboard'
-      await navigate({ href: targetPath, replace: true })
+      followAuthRedirect(
+        desktopClaimRedirect(
+          resolvePostLoginRedirect(redirectTo, window.location.origin),
+          {
+            accessToken: bundle.access_token,
+            userId: bundle.user.id,
+            username: bundle.user.username,
+          }
+        ),
+        navigate
+      )
     },
     [navigate, sessionID]
   )
@@ -95,8 +105,10 @@ export function useAuthRedirect() {
       }
       useAuthStore.getState().auth.setPendingLoginVerification({
         challenge: result,
-        redirectTo:
-          sanitizeAuthRedirect(redirectTo, window.location.origin) ?? undefined,
+        redirectTo: resolvePostLoginRedirect(
+          redirectTo,
+          window.location.origin
+        ).href,
       })
       await navigate({ to: '/otp', replace: true })
       return false

@@ -16,6 +16,7 @@ export default defineConfig(({ envMode }) => {
     'http://localhost:3000'
 
   const isProd = envMode === 'production'
+  const isUiPreview = process.env.VITE_UI_PREVIEW === '1'
   const devProxy = Object.fromEntries(
     (['/api', '/v1', '/mj', '/pg'] as const).map((key) => [
       key,
@@ -52,14 +53,25 @@ export default defineConfig(({ envMode }) => {
         },
       },
     },
+    resolve: {
+      alias: {
+        '@': path.resolve(__dirname, './src'),
+        '@ui-preview-runtime': path.resolve(
+          __dirname,
+          isUiPreview
+            ? './src/lib/ui-preview/runtime.tsx'
+            : './src/lib/ui-preview/runtime.stub.ts'
+        ),
+      },
+    },
     source: {
       entry: {
         index: './src/main.tsx',
       },
-    },
-    resolve: {
-      alias: {
-        '@': path.resolve(__dirname, './src'),
+      define: {
+        'import.meta.env.VITE_UI_PREVIEW': JSON.stringify(
+          isUiPreview ? '1' : ''
+        ),
       },
     },
     html: {
@@ -76,7 +88,7 @@ export default defineConfig(({ envMode }) => {
       minify: isProd,
       target: 'web',
       distPath: {
-        root: 'dist',
+        root: isUiPreview ? 'dist-preview' : 'dist',
       },
       // Rely on Rsbuild default legalComments ("linked" → per-chunk *.LICENSE.txt) in all modes.
       // Do not set "none" in production: that strips minifier-preserved third-party notices and

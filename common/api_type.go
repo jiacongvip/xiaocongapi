@@ -81,6 +81,9 @@ func ChannelType2APIType(channelType int) (int, bool) {
 		apiType = constant.APITypeSub2API
 	case constant.ChannelTypeNewAPI:
 		apiType = constant.APITypeNewAPI
+	case constant.ChannelTypeAutoDLArt:
+		// AutoDL.Art 大模型 API 完全兼容 OpenAI 协议，直接走 OpenAI 适配器。
+		apiType = constant.APITypeOpenAI
 	}
 	if apiType == -1 {
 		// Task plugin channels are served by the task relay and must never

@@ -349,43 +349,37 @@ async function renderKeysPage(status = 1, overrides: Partial<ApiKey> = {}) {
   return { post, put }
 }
 
-it('combines creation and last use while keeping expiry, models and IP restrictions separate', async () => {
-  await renderKeysPage()
-  for (const name of ['Name', 'API Key', 'Group', 'Models', 'IP Restriction']) {
-    expect(screen.getByRole('columnheader', { name })).toBeInTheDocument()
-  }
-  expect(screen.getByRole('columnheader', { name: 'Time' })).toBeInTheDocument()
-  expect(
-    screen.getByRole('columnheader', { name: 'Expires' })
-  ).toBeInTheDocument()
-  const timeCell = screen.getByRole('cell', { name: /Created.*Last Used/ })
-  expect(within(timeCell).getByText('Last Used')).toBeInTheDocument()
-  const quotaHeader = screen.getByRole('columnheader', { name: 'Quota ($)' })
-  const quotaTrigger = screen.getByRole('button', {
-    name: /Remaining 80; Remaining percentage 40%; Used amount 120/,
-  })
-  expect(quotaHeader).not.toHaveClass('pr-8')
-  expect(quotaTrigger.closest('td')).not.toHaveClass('pr-8')
+it('marks the key created by desktop authorization', async () => {
+  await renderKeysPage(1, { name: 'digital-human-studio-1-abc' })
+  expect(screen.getByText('Desktop authorization')).toBeVisible()
 })
 
-it('restores dates hidden by the old default and preserves unrelated column preferences', async () => {
+it('shows the key list as name, id, masked key and the two dates', async () => {
+  await renderKeysPage()
+  for (const name of ['Name', 'ID', 'API Key', 'Created date', 'Last used date']) {
+    expect(screen.getByRole('columnheader', { name })).toBeInTheDocument()
+  }
+  expect(screen.getByRole('cell', { name: '7' })).toBeInTheDocument()
+  expect(screen.queryByText('Desktop authorization')).not.toBeInTheDocument()
+  for (const name of ['Status', 'Quota ($)', 'Group', 'Time', 'Expires', 'Models', 'IP Restriction']) {
+    expect(screen.queryByRole('columnheader', { name })).not.toBeInTheDocument()
+  }
+})
+
+it('ignores the previous column layout so the key list stays on the new columns', async () => {
   localStorage.setItem(
     'api-keys:column-visibility',
     JSON.stringify({
-      created_time: false,
-      accessed_time: false,
-      expired_time: false,
-      model_limits: false,
+      quota: true,
+      status: true,
+      group: true,
+      model_limits: true,
     })
   )
   await renderKeysPage()
-  expect(screen.getByRole('columnheader', { name: 'Time' })).toBeInTheDocument()
-  expect(
-    screen.getByRole('columnheader', { name: 'Expires' })
-  ).toBeInTheDocument()
-  expect(
-    screen.queryByRole('columnheader', { name: 'Models' })
-  ).not.toBeInTheDocument()
+  expect(screen.getByRole('columnheader', { name: 'Created date' })).toBeInTheDocument()
+  expect(screen.queryByRole('columnheader', { name: 'Quota ($)' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('columnheader', { name: 'Models' })).not.toBeInTheDocument()
 })
 
 it.each([
@@ -405,7 +399,7 @@ it.each([
         status: nextStatus,
       })
     )
-    await screen.findByText(nextLabel)
+    expect(screen.getByRole('button', { name: nextLabel === 'Disabled' ? 'Enable' : 'Disable' })).toBeEnabled()
     expect(post).not.toHaveBeenCalled()
   }
 )
@@ -415,7 +409,7 @@ it('keeps expired status when the server refuses reactivation', async () => {
   put.mockResolvedValue({ data: { success: false, message: 'Token expired' } })
   await userEvent.click(screen.getByRole('button', { name: 'Enable' }))
   await screen.findByText('Token expired')
-  expect(screen.getByText('Expired')).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Enable' })).toBeEnabled()
   expect(screen.queryByText('Enabled')).not.toBeInTheDocument()
   expect(post).not.toHaveBeenCalled()
 })
@@ -458,28 +452,25 @@ it('keeps full mobile information without group or quota section headings', asyn
     await renderKeysPage()
     expect(screen.queryByRole('table')).not.toBeInTheDocument()
     expect(screen.queryByText('额度 ($)')).not.toBeInTheDocument()
-    expect(screen.getByText('($)')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /剩余 80;/ })).toBeInTheDocument()
-    expect(screen.getByText('80')).toBeInTheDocument()
-    expect(screen.getByText('120')).toBeInTheDocument()
-    expect(screen.getByText(zh.translation['Created'])).toBeInTheDocument()
-    expect(screen.getByText(zh.translation['Last Used'])).toBeInTheDocument()
-    expect(screen.getByText(zh.translation['Expires'])).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /剩余 80;/ })).not.toBeInTheDocument()
+    expect(screen.getByText(`${zh.translation['ID']} 7`)).toBeInTheDocument()
+    expect(screen.getByText(zh.translation['Created date'])).toBeInTheDocument()
+    expect(screen.getByText(zh.translation['Last used date'])).toBeInTheDocument()
+    expect(screen.queryByText(zh.translation['Expires'])).not.toBeInTheDocument()
     expect(
       screen.queryByText(zh.translation['Group'], { exact: true })
     ).not.toBeInTheDocument()
-    expect(screen.getByText('default')).toBeInTheDocument()
-    expect(screen.getByText('1x')).toBeInTheDocument()
-    expect(screen.getByText(zh.translation['Models'])).toBeInTheDocument()
+    expect(screen.queryByText('default')).not.toBeInTheDocument()
+    expect(screen.queryByText(zh.translation['Models'])).not.toBeInTheDocument()
     expect(
-      screen.getByText(zh.translation['IP Restriction'])
-    ).toBeInTheDocument()
+      screen.queryByText(zh.translation['IP Restriction'])
+    ).not.toBeInTheDocument()
   } finally {
     await i18n.changeLanguage('en')
   }
 })
 
-it('keeps mobile quota readable and opens complete model and IP restrictions by tapping', async () => {
+it('keeps a long key name on the compact card without quota or restriction sections', async () => {
   const matchMedia = window.matchMedia
   vi.spyOn(window, 'matchMedia').mockImplementation((query) => ({
     ...matchMedia(query),
@@ -493,35 +484,57 @@ it('keeps mobile quota readable and opens complete model and IP restrictions by 
     model_limits: 'model-alpha,model-beta-with-a-long-name',
     allow_ips: '192.0.2.1\n2001:db8::1',
   })
-  const quota = screen.getByRole('button', {
-    name: /Unlimited; Used amount 4,490.16/,
+  expect(screen.getByText('production-with-a-long-key-name')).toBeVisible()
+  expect(
+    screen.queryByRole('button', { name: /Unlimited; Used amount/ })
+  ).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: /Models:/ })).not.toBeInTheDocument()
+  expect(
+    screen.queryByRole('button', { name: /IP Restriction:/ })
+  ).not.toBeInTheDocument()
+})
+
+it('shows a retryable error instead of an empty key list when loading fails', async () => {
+  vi.mocked(api.get).mockImplementation(async (url) => {
+    if (String(url).startsWith('/api/token/')) {
+      return { data: { success: false, message: 'boom' } }
+    }
+    return { data: { success: true, data: { default: { ratio: 1 } } } }
   })
-  expect(quota).toHaveTextContent('Remaining($)UnlimitedUsed amount4,490.16')
-  expect(quota.parentElement).toHaveClass('w-full')
-  expect(quota.parentElement).not.toHaveClass('max-w-45')
-  expect(quota.querySelector('[data-slot="api-key-quota-values"]')).toHaveClass(
-    'grid-cols-[auto_minmax(0,1fr)]'
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  })
+  client.setQueryData(['status'], {})
+  clients.push(client)
+  const root = createRootRoute()
+  const auth = createRoute({ getParentRoute: () => root, id: '_authenticated' })
+  const keysRoute = createRoute({
+    getParentRoute: () => auth,
+    path: 'keys/',
+    component: KeysPage,
+  })
+  const router = createRouter({
+    routeTree: root.addChildren([auth.addChildren([keysRoute])]),
+    history: createMemoryHistory({ initialEntries: ['/keys/'] }),
+  })
+  await router.load()
+  render(
+    <I18nextProvider i18n={i18n}>
+      <QueryClientProvider client={client}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>
+    </I18nextProvider>
   )
-  expect(within(quota).getByText('Unlimited')).toHaveClass(
-    'text-right',
-    'text-sm',
-    'font-normal'
-  )
-  expect(within(quota).getByText('4,490.16')).toHaveClass(
-    'tabular-nums',
-    'text-sm',
-    'font-normal',
-    'text-right'
-  )
-  await userEvent.click(screen.getByRole('button', { name: /Models: 2 model/ }))
-  let details = await screen.findByRole('dialog')
-  expect(within(details).getByText('model-alpha')).toBeVisible()
-  expect(within(details).getByText('model-beta-with-a-long-name')).toBeVisible()
-  await userEvent.keyboard('{Escape}')
-  await userEvent.click(
-    screen.getByRole('button', { name: /IP Restriction: 2 IP/ })
-  )
-  details = await screen.findByRole('dialog')
-  expect(within(details).getByText('192.0.2.1')).toBeVisible()
-  expect(within(details).getByText('2001:db8::1')).toBeVisible()
+  expect(await screen.findByText('Failed to load API keys')).toBeVisible()
+  expect(screen.queryByText('No API Keys Found')).not.toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Retry' })).toBeEnabled()
+})
+
+it('clears the API key filter when Reset is clicked', async () => {
+  await renderKeysPage()
+  const tokenInput = screen.getByLabelText('Filter by API key...')
+  await userEvent.type(tokenInput, 'DEMO-FILTER')
+  expect(tokenInput).toHaveValue('DEMO-FILTER')
+  await userEvent.click(screen.getByRole('button', { name: 'Reset' }))
+  expect(screen.getByLabelText('Filter by API key...')).toHaveValue('')
 })

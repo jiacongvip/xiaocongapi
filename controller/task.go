@@ -46,23 +46,15 @@ func GetTask(c *gin.Context) {
 		videoProxyError(c, http.StatusNotFound, "invalid_request_error", "Task not found")
 		return
 	}
-	createdAt := task.CreatedAt
-	if createdAt == 0 {
-		createdAt = task.SubmitTime
+	view, err := service.BuildTaskPluginView(task)
+	if err != nil {
+		videoProxyError(c, http.StatusInternalServerError, "server_error", "Failed to query task")
+		return
 	}
-	failReason := task.FailReason
 	if task.Status == model.TaskStatusSuccess && taskFailReasonIsLegacyResultURL(task.FailReason) {
-		failReason = ""
+		view.FailReason = ""
 	}
-	c.JSON(http.StatusOK, gin.H{
-		"task_id":     task.TaskID,
-		"platform":    task.Platform,
-		"status":      task.Status,
-		"progress":    task.Progress,
-		"fail_reason": failReason,
-		"created_at":  createdAt,
-		"finished_at": task.FinishTime,
-	})
+	c.JSON(http.StatusOK, view)
 }
 
 func GetTaskArtifacts(c *gin.Context) {

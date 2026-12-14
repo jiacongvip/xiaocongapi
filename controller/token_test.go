@@ -641,6 +641,37 @@ func TestTokenAllowUserQuotaQueryOnCreateAndUpdate(t *testing.T) {
 	}
 }
 
+func TestAddTokenReturnsMaskedTokenWithId(t *testing.T) {
+	db := setupTokenControllerTestDB(t)
+	body := map[string]any{
+		"name":            "created-key",
+		"expired_time":    -1,
+		"unlimited_quota": true,
+	}
+	ctx, recorder := newAuthenticatedContext(t, http.MethodPost, "/api/token/", body, 7)
+	AddToken(ctx)
+
+	response := decodeAPIResponse(t, recorder)
+	require.True(t, response.Success, response.Message)
+
+	var returned struct {
+		ID   int    `json:"id"`
+		Name string `json:"name"`
+		Key  string `json:"key"`
+	}
+	require.NoError(t, common.Unmarshal(response.Data, &returned))
+	assert.Equal(t, "created-key", returned.Name)
+	require.NotZero(t, returned.ID)
+
+	var saved model.Token
+	require.NoError(t, db.First(&saved, returned.ID).Error)
+	assert.Equal(t, 7, saved.UserId)
+	require.NotEmpty(t, saved.Key)
+	assert.Equal(t, saved.GetMaskedKey(), returned.Key)
+	assert.NotEqual(t, saved.Key, returned.Key)
+	assert.NotContains(t, recorder.Body.String(), saved.Key)
+}
+
 func TestGetTokenUsageFollowsTheUserQuotaSwitchAndIPWhitelist(t *testing.T) {
 	for _, tc := range []struct {
 		name          string

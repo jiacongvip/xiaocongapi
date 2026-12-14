@@ -27,6 +27,10 @@ export default defineConfig({
   resolve: {
     alias: {
       '@': path.resolve(__dirname, './src'),
+      '@ui-preview-runtime': path.resolve(
+        __dirname,
+        './src/lib/ui-preview/runtime.stub.ts'
+      ),
     },
   },
   test: {

@@ -16,21 +16,50 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import { getRouteApi } from '@tanstack/react-router'
+import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { SectionPageLayout } from '@/components/layout'
 
 import { ApiKeysDialogs } from './components/api-keys-dialogs'
 import { ApiKeysPrimaryButtons } from './components/api-keys-primary-buttons'
-import { ApiKeysProvider } from './components/api-keys-provider'
+import { ApiKeysProvider, useApiKeys } from './components/api-keys-provider'
 import { ApiKeysTable } from './components/api-keys-table'
+
+const keysRoute = getRouteApi('/_authenticated/keys/')
+
+function OpenCreateFromSearch() {
+  const { create } = keysRoute.useSearch()
+  const navigate = keysRoute.useNavigate()
+  const { setOpen } = useApiKeys()
+
+  useEffect(() => {
+    if (!create) return
+    setOpen('create')
+    void navigate({
+      search: (previous) => ({
+        ...previous,
+        create: undefined,
+      }),
+    })
+  }, [create, navigate, setOpen])
+
+  return null
+}
 
 export function ApiKeys() {
   const { t } = useTranslation()
   return (
     <ApiKeysProvider>
+      <OpenCreateFromSearch />
       <SectionPageLayout fixedContent>
-        <SectionPageLayout.Title>{t('API Keys')}</SectionPageLayout.Title>
+        <SectionPageLayout.Title>{t('API keys')}</SectionPageLayout.Title>
+        <SectionPageLayout.Description>
+          {t(
+            'These are your API keys. The list shows a masked key, and copy loads the full value. Do not share a key or place it in browser or other client-side code.'
+          )}
+        </SectionPageLayout.Description>
         <SectionPageLayout.Actions>
           <ApiKeysPrimaryButtons />
         </SectionPageLayout.Actions>

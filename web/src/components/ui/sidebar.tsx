@@ -203,11 +203,12 @@ function Sidebar({
     return (
       <Sheet open={openMobile} onOpenChange={setOpenMobile} {...props}>
         <SheetContent
+          id='app-sidebar'
           dir={dir}
           data-sidebar='sidebar'
           data-slot='sidebar'
           data-mobile='true'
-          className='bg-sidebar text-sidebar-foreground pointer-events-auto z-60 w-(--sidebar-width) p-0 [&>button]:hidden'
+          className='bg-sidebar text-sidebar-foreground pointer-events-auto z-60 w-(--sidebar-width) p-0'
           style={
             {
               '--sidebar-width': SIDEBAR_WIDTH_MOBILE,
@@ -227,6 +228,7 @@ function Sidebar({
 
   return (
     <div
+      id='app-sidebar'
       className='group peer text-sidebar-foreground hidden md:block'
       data-state={state}
       data-collapsible={state === 'collapsed' ? collapsible : ''}
@@ -276,7 +278,7 @@ function SidebarTrigger({
   onClick,
   ...props
 }: React.ComponentProps<typeof Button>) {
-  const { toggleSidebar } = useSidebar()
+  const { toggleSidebar, open, openMobile, isMobile } = useSidebar()
 
   return (
     <Button
@@ -285,6 +287,8 @@ function SidebarTrigger({
       variant='ghost'
       size='icon-sm'
       className={cn(className)}
+      aria-expanded={isMobile ? openMobile : open}
+      aria-controls='app-sidebar'
       onClick={(event) => {
         onClick?.(event)
         toggleSidebar()

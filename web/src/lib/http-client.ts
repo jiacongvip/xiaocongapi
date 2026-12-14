@@ -31,6 +31,7 @@ import {
   safeServerErrorMessage,
 } from '@/lib/server-error-message'
 import { useAuthStore } from '@/stores/auth-store'
+import { installUiPreviewApi } from '@ui-preview-runtime'
 
 declare module 'axios' {
   export interface AxiosRequestConfig {
@@ -54,6 +55,8 @@ export const api = axios.create({
     'Cache-Control': 'no-cache, no-store',
   },
 })
+
+installUiPreviewApi(api)
 
 const inFlightGet = new Map<string, Promise<unknown>>()
 const originalGet = api.get.bind(api)

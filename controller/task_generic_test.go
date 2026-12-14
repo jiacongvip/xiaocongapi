@@ -91,6 +91,35 @@ func TestGetTaskDoesNotProjectArtifacts(t *testing.T) {
 	assert.NotContains(t, recorder.Body.String(), "upstream.invalid")
 }
 
+func TestGetTaskIncludesPublicPluginData(t *testing.T) {
+	task := setupGenericTaskTest(t)
+	task.SetData(map[string]any{
+		"task_type":  "avatar_clone",
+		"model_id":   "29837",
+		"name":       "1",
+		"model_code": "VPro",
+	})
+	require.NoError(t, model.DB.Save(task).Error)
+
+	recorder := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(recorder)
+	c.Set("id", 7)
+	c.Params = gin.Params{{Key: "key", Value: task.TaskID}}
+	c.Request = httptest.NewRequest(http.MethodGet, "/v1/tasks/"+task.TaskID, nil)
+
+	GetTask(c)
+
+	assert.Equal(t, http.StatusOK, recorder.Code)
+	var response map[string]any
+	require.NoError(t, common.Unmarshal(recorder.Body.Bytes(), &response))
+	assert.Equal(t, task.TaskID, response["task_id"])
+	data, ok := response["data"].(map[string]any)
+	require.True(t, ok)
+	assert.Equal(t, "avatar_clone", data["task_type"])
+	assert.Equal(t, "29837", data["model_id"])
+	assert.Equal(t, "1", data["name"])
+}
+
 func TestGetTaskArtifactsReturnsEmptyForLegacyTask(t *testing.T) {
 	task := setupGenericTaskTest(t)
 	recorder := httptest.NewRecorder()

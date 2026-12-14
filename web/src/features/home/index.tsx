@@ -20,13 +20,14 @@ import { useCallback, useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { PublicLayout } from '@/components/layout'
-import { Footer } from '@/components/layout/components/footer'
+import { MarketingHeader } from '@/components/layout/components/marketing-header'
 import { RichContent } from '@/components/rich-content'
 import { useTheme } from '@/context/theme-provider'
 import { isLikelyHtml } from '@/lib/content-format'
 import { useAuthStore } from '@/stores/auth-store'
 
-import { CTA, Features, Hero, HowItWorks, Stats } from './components'
+import { HomeFooter } from './components/sections/home-footer'
+import { PlatformHome } from './components/sections/platform-home'
 import { useHomePageContent } from './hooks'
 
 export function Home() {
@@ -60,7 +61,7 @@ export function Home() {
 
   if (!isLoaded) {
     return (
-      <PublicLayout showMainContainer={false}>
+      <PublicLayout showMainContainer={false} className='bg-[#f4f7fb] dark:bg-background'>
         <main className='flex min-h-screen items-center justify-center'>
           <div className='text-muted-foreground'>{t('Loading...')}</div>
         </main>
@@ -71,7 +72,7 @@ export function Home() {
   if (content) {
     if (isUrl) {
       return (
-        <PublicLayout showMainContainer={false}>
+        <PublicLayout showMainContainer={false} className='bg-[#f4f7fb] dark:bg-background'>
           {/*
             allow-top-navigation-by-user-activation: the custom home page URL is
             admin-configured (trusted); this lets its target="_top" nav/menu links
@@ -96,7 +97,7 @@ export function Home() {
 
     if (contentIsHtml) {
       return (
-        <PublicLayout showMainContainer={false}>
+        <PublicLayout showMainContainer={false} className='bg-[#f4f7fb] dark:bg-background'>
           <RichContent
             mode='html'
             htmlVariant='isolated'
@@ -121,13 +122,16 @@ export function Home() {
   }
 
   return (
-    <PublicLayout showMainContainer={false}>
-      <Hero isAuthenticated={isAuthenticated} />
-      <Stats />
-      <Features />
-      <HowItWorks />
-      <CTA isAuthenticated={isAuthenticated} />
-      <Footer />
+    <PublicLayout
+      showMainContainer={false}
+      variant='marketing'
+      className='bg-transparent'
+    >
+      <div className='xc-marketing flex min-h-svh flex-col'>
+        <MarketingHeader variant='home' />
+        <PlatformHome isAuthenticated={isAuthenticated} />
+        <HomeFooter isAuthenticated={isAuthenticated} />
+      </div>
     </PublicLayout>
   )
 }

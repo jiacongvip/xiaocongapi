@@ -18,7 +18,7 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { zodResolver } from '@hookform/resolvers/zod'
 import { Link } from '@tanstack/react-router'
-import { Loader2, LogIn, KeyRound } from 'lucide-react'
+import { Loader2, KeyRound } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
@@ -349,20 +349,17 @@ export function UserAuthForm({
         className={cn('grid gap-4', className)}
         {...props}
       >
-        {hasAlternativeLogin && alternativeLoginMethods}
-
         {passwordLoginEnabled && (
           <>
-            {/* Username Field */}
             <FormField
               control={form.control}
               name='username'
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>{t('Username or Email')}</FormLabel>
+                  <FormLabel className='sr-only'>{t('Username or Email')}</FormLabel>
                   <FormControl>
                     <Input
-                      placeholder={t('Enter your username or email')}
+                      placeholder={t('Username or Email')}
                       {...field}
                     />
                   </FormControl>
@@ -371,41 +368,48 @@ export function UserAuthForm({
               )}
             />
 
-            {/* Password Field */}
             <FormField
               control={form.control}
               name='password'
               render={({ field }) => (
-                <FormItem className='relative'>
-                  <FormLabel>{t('Password')}</FormLabel>
+                <FormItem>
+                  <FormLabel className='sr-only'>{t('Password')}</FormLabel>
                   <FormControl>
                     <PasswordInput
-                      placeholder={t('Enter password')}
+                      placeholder={t('Password')}
                       {...field}
                     />
                   </FormControl>
                   <FormMessage />
-                  <Link
-                    to='/forgot-password'
-                    className='text-muted-foreground absolute end-0 -top-0.5 z-10 text-sm font-medium hover:opacity-75'
-                  >
-                    {t('Forgot password?')}
-                  </Link>
                 </FormItem>
               )}
             />
 
-            {/* Submit Button */}
+            <LegalConsent
+              status={status}
+              checked={agreedToLegal}
+              onCheckedChange={setAgreedToLegal}
+              className='mt-1 border-0 bg-transparent p-0'
+            />
+
+            <div className='flex items-center justify-between text-sm text-slate-500'>
+              <Link to='/forgot-password' className='hover:text-slate-800'>
+                {t('Forgot password?')}
+              </Link>
+              <Link to='/sign-up' className='hover:text-slate-800'>
+                {t('Sign up')}
+              </Link>
+            </div>
+
             <Button
               type='submit'
-              className='mt-2 w-full justify-center gap-2'
+              className='xc-auth-submit mt-1 w-full justify-center'
               disabled={isLoading}
             >
-              {isLoading ? <Loader2 className='animate-spin' /> : <LogIn />}
+              {isLoading ? <Loader2 className='animate-spin' /> : null}
               {t('Sign in')}
             </Button>
 
-            {/* Turnstile */}
             {isTurnstileEnabled && (
               <div className='mt-2'>
                 <Turnstile
@@ -419,14 +423,16 @@ export function UserAuthForm({
           </>
         )}
 
-        <LegalConsent
-          status={status}
-          checked={agreedToLegal}
-          onCheckedChange={setAgreedToLegal}
-          className='mt-1'
-        />
+        {!passwordLoginEnabled ? (
+          <LegalConsent
+            status={status}
+            checked={agreedToLegal}
+            onCheckedChange={setAgreedToLegal}
+            className='mt-1 border-0 bg-transparent p-0'
+          />
+        ) : null}
 
-        {!hasAlternativeLogin && alternativeLoginMethods}
+        {hasAlternativeLogin && alternativeLoginMethods}
       </form>
 
       {hasWeChatLogin && (

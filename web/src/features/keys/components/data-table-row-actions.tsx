@@ -28,7 +28,7 @@ import {
   Link,
   Loader2,
 } from 'lucide-react'
-import { useCallback, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
@@ -92,6 +92,7 @@ export function DataTableRowActions<TData>({
   const isEnabled = apiKey.status === API_KEY_STATUS.ENABLED
   const { chatPresets, serverAddress } = useChatPresets()
   const [isTogglingStatus, setIsTogglingStatus] = useState(false)
+  const togglingStatusRef = useRef(false)
   const isRealKeyLoading = Boolean(loadingKeys[apiKey.id])
 
   const hasChatPresets = chatPresets.length > 0
@@ -142,10 +143,12 @@ export function DataTableRowActions<TData>({
     event?: React.MouseEvent<HTMLButtonElement>
   ) => {
     event?.stopPropagation()
+    if (togglingStatusRef.current) return
     const newStatus = isEnabled
       ? API_KEY_STATUS.DISABLED
       : API_KEY_STATUS.ENABLED
 
+    togglingStatusRef.current = true
     setIsTogglingStatus(true)
     try {
       const result = await updateApiKeyStatus(apiKey.id, newStatus)
@@ -161,6 +164,7 @@ export function DataTableRowActions<TData>({
     } catch (error) {
       handleServerError(error, t(ERROR_MESSAGES.UNEXPECTED))
     } finally {
+      togglingStatusRef.current = false
       setIsTogglingStatus(false)
     }
   }
@@ -215,6 +219,26 @@ export function DataTableRowActions<TData>({
         <TooltipContent>{t('Edit')}</TooltipContent>
       </Tooltip>
 
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <Button
+              variant='ghost'
+              size='icon-sm'
+              onClick={() => {
+                setCurrentRow(apiKey)
+                setOpen('delete')
+              }}
+              aria-label={t('Delete')}
+              className='text-destructive hover:text-destructive'
+            />
+          }
+        >
+          <Trash2 />
+        </TooltipTrigger>
+        <TooltipContent>{t('Delete')}</TooltipContent>
+      </Tooltip>
+
       <DataTableRowActionMenu
         ariaLabel={t('Open menu')}
         contentClassName='w-[200px]'
@@ -226,7 +250,11 @@ export function DataTableRowActions<TData>({
             const realKey = await resolveRealKey(apiKey.id)
             if (!realKey) return
             const ok = await copyToClipboard(realKey)
-            if (ok) toast.success(t('Copied'))
+            if (ok) {
+              toast.success(t('Copied'))
+            } else {
+              toast.error(t('Failed to copy'))
+            }
           }}
         >
           {t('Copy Key')}
@@ -244,7 +272,11 @@ export function DataTableRowActions<TData>({
               getServerAddress()
             )
             const ok = await copyToClipboard(connStr)
-            if (ok) toast.success(t('Copied'))
+            if (ok) {
+              toast.success(t('Copied'))
+            } else {
+              toast.error(t('Failed to copy'))
+            }
           }}
         >
           {t('Copy Connection Info')}

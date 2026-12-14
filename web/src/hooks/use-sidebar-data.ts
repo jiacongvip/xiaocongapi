@@ -20,13 +20,12 @@ import {
   Activity,
   Box,
   ClipboardList,
+  Cpu,
   CreditCard,
   FileText,
-  FlaskConical,
   Key,
   LayoutDashboard,
   ListTodo,
-  MessageSquare,
   PlugZap,
   Radio,
   ServerCog,
@@ -54,24 +53,8 @@ export function useSidebarData(badges: SidebarBadges = {}): SidebarData {
   return {
     navGroups: [
       {
-        id: 'chat',
-        title: t('Chat'),
-        items: [
-          {
-            title: t('Playground'),
-            url: '/playground',
-            icon: FlaskConical,
-          },
-          {
-            title: t('Chat'),
-            icon: MessageSquare,
-            type: 'chat-presets',
-          },
-        ],
-      },
-      {
-        id: 'general',
-        title: t('General'),
+        id: 'workspace',
+        title: t('Workspace'),
         items: [
           {
             title: t('Overview'),
@@ -79,19 +62,35 @@ export function useSidebarData(badges: SidebarBadges = {}): SidebarData {
             icon: Activity,
           },
           {
-            title: t('Dashboard'),
-            url: '/dashboard/models',
-            icon: LayoutDashboard,
-          },
-          {
-            title: t('API Keys'),
+            title: t('API keys'),
             url: '/keys',
             icon: Key,
           },
           {
-            title: t('Usage Logs'),
+            title: t('Usage'),
             url: '/usage-logs/common',
             icon: FileText,
+          },
+          {
+            title: t('Recharge'),
+            url: '/wallet',
+            icon: Wallet,
+          },
+          {
+            title: t('Profile'),
+            url: '/profile',
+            icon: User,
+          },
+        ],
+      },
+      {
+        id: 'more',
+        title: t('More'),
+        items: [
+          {
+            title: t('Dashboard'),
+            url: '/dashboard/models',
+            icon: LayoutDashboard,
           },
           {
             title: t('Audit Logs'),
@@ -105,22 +104,6 @@ export function useSidebarData(badges: SidebarBadges = {}): SidebarData {
             configUrls: ['/usage-logs/drawing', '/usage-logs/task'],
             icon: ListTodo,
           },
-        ],
-      },
-      {
-        id: 'personal',
-        title: t('Personal'),
-        items: [
-          {
-            title: t('Wallet'),
-            url: '/wallet',
-            icon: Wallet,
-          },
-          {
-            title: t('Profile'),
-            url: '/profile',
-            icon: User,
-          },
           {
             title: t('Security & Access'),
             url: '/security',
@@ -128,7 +111,7 @@ export function useSidebarData(badges: SidebarBadges = {}): SidebarData {
           },
         ],
       },
-      {
+            {
         id: 'admin',
         title: t('Admin'),
         items: [
@@ -167,6 +150,18 @@ export function useSidebarData(badges: SidebarBadges = {}): SidebarData {
             title: t('Task Plugins'),
             url: '/task-plugins',
             icon: PlugZap,
+            requiredRole: ROLE.SUPER_ADMIN,
+          },
+          {
+            title: t('AutoDL Compute'),
+            url: '/autodl',
+            icon: Cpu,
+            requiredRole: ROLE.SUPER_ADMIN,
+          },
+          {
+            title: t('API Docs'),
+            url: '/interface-docs',
+            icon: FileText,
             requiredRole: ROLE.SUPER_ADMIN,
           },
           {

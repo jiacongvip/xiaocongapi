@@ -19,6 +19,7 @@ For commercial licensing, please contact support@quantumnous.com
 import { Check, Copy, Loader2 } from 'lucide-react'
 import { useState, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
+import { toast } from 'sonner'
 
 import { BadgeCell } from '@/components/data-table'
 import { MaskedValueTrigger } from '@/components/masked-value-display'
@@ -71,8 +72,12 @@ export function ApiKeyCell({ apiKey }: { apiKey: ApiKey }) {
     if (!realKey) return
 
     const ok = await copyToClipboard(realKey)
-    if (ok) markKeyCopied(apiKey.id)
-  }, [resolvedFullKey, resolveRealKey, apiKey.id, markKeyCopied])
+    if (ok) {
+      markKeyCopied(apiKey.id)
+      return
+    }
+    toast.error(t('Failed to copy'))
+  }, [resolvedFullKey, resolveRealKey, apiKey.id, markKeyCopied, t])
 
   let copyIcon = <Copy className='size-3.5' />
   let copyTooltip = t('Copy API key')
@@ -124,6 +129,7 @@ export function ApiKeyCell({ apiKey }: { apiKey: ApiKey }) {
               className='size-7 shrink-0'
               onClick={handleCopy}
               disabled={isLoading}
+              aria-label={copyTooltip}
             />
           }
         >

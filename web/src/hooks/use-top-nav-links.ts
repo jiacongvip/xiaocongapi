@@ -20,6 +20,7 @@ import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { useStatus } from '@/hooks/use-status'
+import { getPlatformDocsLink } from '@/features/home/lib/platform-links'
 import { parseHeaderNavModulesFromStatus } from '@/lib/nav-modules'
 import { useAuthStore } from '@/stores/auth-store'
 
@@ -62,14 +63,19 @@ export function useTopNavLinks(): TopNavLink[] {
 
   const links: TopNavLink[] = []
 
-  // Home
+  // Open platform home
   if (modules?.home !== false) {
-    links.push({ title: t('Home'), href: '/' })
+    links.push({ title: t('Open Platform'), href: '/' })
   }
 
   // Console -> /dashboard (new console path)
   if (modules?.console !== false) {
     links.push({ title: t('Console'), href: '/dashboard' })
+  }
+
+  // API keys are a first-class console entry after sign-in
+  if (isAuthed) {
+    links.push({ title: t('API Keys'), href: '/keys' })
   }
 
   // Pricing
@@ -86,12 +92,15 @@ export function useTopNavLinks(): TopNavLink[] {
     links.push({ title: t('Rankings'), href: '/rankings', requiresAuth })
   }
 
-  // Docs (supports external links)
+  // API docs (only when a valid docs link is configured)
   if (modules?.docs !== false) {
-    if (docsLink) {
-      links.push({ title: t('Docs'), href: docsLink, external: true })
-    } else {
-      links.push({ title: t('Docs'), href: '/docs' })
+    const resolvedDocs = getPlatformDocsLink(docsLink)
+    if (resolvedDocs) {
+      links.push({
+        title: t('API Docs'),
+        href: resolvedDocs.href,
+        external: resolvedDocs.external,
+      })
     }
   }
 

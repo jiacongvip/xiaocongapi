@@ -139,6 +139,16 @@ async function renderCreateDrawer(): Promise<void> {
     },
     { timeout: 1500 }
   )
+  fireEvent.click(findButton('Quota and access', true))
+  await waitFor(
+    () => {
+      expect(
+        [...document.querySelectorAll('label')].some(
+          (candidate) => candidate.textContent?.trim() === 'Group'
+        )
+      ).toBe(true)
+    }
+  )
 }
 
 function findButton(text: string, required: true): HTMLButtonElement
@@ -410,7 +420,6 @@ describe('API keys mutate drawer user quota query switch', () => {
     installApiFixtures(createdPayloads)
     await renderCreateDrawer()
 
-    fireEvent.click(findButton('Advanced Settings', true))
     const quotaQuerySwitch = await screen.findByRole('switch', {
       name: 'Allow querying user quota',
     })
@@ -422,5 +431,56 @@ describe('API keys mutate drawer user quota query switch', () => {
     fireEvent.click(findButton('Save changes', true))
     await waitFor(() => expect(createdPayloads).toHaveLength(1))
     expect(createdPayloads[0]?.allow_user_quota_query).toBe(false)
+  })
+})
+
+describe('API keys mutate drawer pending and validation', () => {
+  test('does not submit twice while a create request is pending', async () => {
+    const createdPayloads: Array<Record<string, unknown>> = []
+    installApiFixtures(createdPayloads)
+    let release: (() => void) | undefined
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const originalPost = apiClient.post
+    apiClient.post = async (url, data) => {
+      await gate
+      return originalPost(url, data)
+    }
+    await renderCreateDrawer()
+    changeInput(getControlByLabel('Name'), 'pending-key')
+    const saveButton = findButton('Save changes', true)
+    fireEvent.click(saveButton)
+    fireEvent.click(saveButton)
+    expect(createdPayloads).toHaveLength(0)
+    await waitFor(() => {
+      expect(findButton('Saving...', true)).toBeDisabled()
+    })
+    await act(async () => {
+      release?.()
+    })
+    await waitFor(() => expect(createdPayloads).toHaveLength(1))
+  })
+
+  test('reopens quota options and focuses the invalid field', async () => {
+    const createdPayloads: Array<Record<string, unknown>> = []
+    installApiFixtures(createdPayloads)
+    await renderCreateDrawer()
+    const unlimited = screen.getByRole('switch', { name: 'Unlimited Quota' })
+    fireEvent.click(unlimited)
+    const quotaInput = document.querySelector<HTMLInputElement>(
+      'input[name="remain_quota_dollars"]'
+    )
+    if (!quotaInput) {
+      throw new Error('Expected quota input')
+    }
+    fireEvent.input(quotaInput, { target: { value: '-1' } })
+    fireEvent.click(findButton('Quota and access', true))
+    expect(quotaInput).not.toBeVisible()
+    fireEvent.click(findButton('Save changes', true))
+    await waitFor(() => {
+      expect(screen.getByText('Quota must be zero or greater')).toBeVisible()
+    })
+    expect(createdPayloads).toHaveLength(0)
   })
 })

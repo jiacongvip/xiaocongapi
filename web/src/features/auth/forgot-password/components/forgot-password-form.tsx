@@ -120,7 +120,7 @@ export function ForgotPasswordForm({
 
         <Button
           type='submit'
-          className='mt-2'
+          className='xc-auth-submit mt-2 w-full justify-center'
           disabled={isLoading || isActive || !turnstileReady}
         >
           {isActive

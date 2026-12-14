@@ -19,7 +19,7 @@ For commercial licensing, please contact support@quantumnous.com
 import { createFileRoute, redirect } from '@tanstack/react-router'
 import { z } from 'zod'
 
-import { sanitizeAuthRedirect } from '@/features/auth/lib/auth-redirect'
+import { resolvePostLoginRedirect, desktopClaimRedirect } from '@/features/auth/lib/auth-redirect'
 import { SignIn } from '@/features/auth/sign-in'
 import { resolveAuthentication } from '@/lib/auth-session'
 import { useAuthStore } from '@/stores/auth-store'
@@ -40,10 +40,25 @@ export const Route = createFileRoute('/(auth)/sign-in')({
 
     // 如果已经有用户信息，说明已登录
     if (auth.user) {
+      const resolved = resolvePostLoginRedirect(
+        search?.redirect,
+        window.location.origin
+      )
+      // 已登录时也要把 access token 带回本机授权页，否则桌面端只能停在
+      // “未检测到有效会话”，因为登录成功回调才是唯一会带上 token 的分支。
       const target =
-        sanitizeAuthRedirect(search?.redirect, window.location.origin) ??
-        '/dashboard'
-      throw redirect({ href: target, replace: true })
+        resolved.mode === 'external' && auth.accessToken
+          ? desktopClaimRedirect(resolved, {
+              accessToken: auth.accessToken,
+              userId: auth.user.id,
+              username: auth.user.username,
+            })
+          : resolved
+      if (target.mode === 'external') {
+        window.location.replace(target.href)
+        await new Promise(() => {})
+      }
+      throw redirect({ href: target.href, replace: true })
     }
   },
 })

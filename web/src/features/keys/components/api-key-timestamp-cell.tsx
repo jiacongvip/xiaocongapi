@@ -23,6 +23,11 @@ import dayjs from '@/lib/dayjs'
 
 import type { ApiKey } from '../types'
 
+export function formatApiKeyDate(timestamp: number) {
+  if (!timestamp || timestamp <= 0) return '—'
+  return dayjs.unix(timestamp).format('YYYY-MM-DD')
+}
+
 export { TimestampCell as ApiKeyTimestampCell } from '@/components/activity-time-cell'
 
 export function ApiKeyActivityCell(props: {

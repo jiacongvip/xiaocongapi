@@ -43,6 +43,7 @@ import {
 import { subscribeAuthSessionEvents } from '@/lib/auth-session-sync'
 import { resolveLegacyRoute } from '@/lib/legacy-route'
 import { useAuthStore } from '@/stores/auth-store'
+import { UiPreviewBanner } from '@ui-preview-runtime'
 
 function RootComponent() {
   const navigate = useNavigate()
@@ -94,6 +95,7 @@ function RootComponent() {
 
   return (
     <ThemeCustomizationProvider>
+      <UiPreviewBanner />
       <NavigationProgress />
       <Outlet />
       <Toaster closeButton duration={5000} position='top-center' richColors />

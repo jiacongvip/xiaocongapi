@@ -16,7 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
@@ -40,10 +40,16 @@ export function ApiKeysDeleteDialog() {
   const { t } = useTranslation()
   const { open, setOpen, currentRow, triggerRefresh } = useApiKeys()
   const [isDeleting, setIsDeleting] = useState(false)
+  const deletingRef = useRef(false)
+  const keyName = currentRow?.name?.trim() || t('Untitled')
 
-  const handleDelete = async () => {
-    if (!currentRow) return
+  const handleDelete = async (
+    event?: React.MouseEvent<HTMLButtonElement>
+  ) => {
+    event?.preventDefault()
+    if (!currentRow || deletingRef.current) return
 
+    deletingRef.current = true
     setIsDeleting(true)
     try {
       const result = await deleteApiKey(currentRow.id)
@@ -57,6 +63,7 @@ export function ApiKeysDeleteDialog() {
     } catch (error) {
       handleServerError(error, t(ERROR_MESSAGES.UNEXPECTED))
     } finally {
+      deletingRef.current = false
       setIsDeleting(false)
     }
   }
@@ -70,9 +77,10 @@ export function ApiKeysDeleteDialog() {
         <AlertDialogHeader>
           <AlertDialogTitle>{t('Are you sure?')}</AlertDialogTitle>
           <AlertDialogDescription>
-            {t('This will permanently delete API key')}{' '}
-            <span className='font-semibold'>{currentRow?.name}</span>
-            {t('. This action cannot be undone.')}
+            {t(
+              'This will permanently delete the API key "{{name}}". This action cannot be undone.',
+              { name: keyName }
+            )}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>

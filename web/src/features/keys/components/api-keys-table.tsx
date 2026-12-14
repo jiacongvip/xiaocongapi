@@ -18,7 +18,7 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { useQuery } from '@tanstack/react-query'
 import { getRouteApi } from '@tanstack/react-router'
-import { flexRender, type Table as TanstackTable } from '@tanstack/react-table'
+import { type Table as TanstackTable } from '@tanstack/react-table'
 import { Database } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -38,6 +38,7 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from '@/components/ui/empty'
+import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useTableUrlState } from '@/hooks/use-table-url-state'
@@ -52,20 +53,15 @@ import {
   ERROR_MESSAGES,
 } from '../constants'
 import type { ApiKey } from '../types'
-import { ApiKeyQuotaCell } from './api-key-quota-cell'
-import { ApiKeyActivityCell } from './api-key-timestamp-cell'
-import {
-  ApiKeyCell,
-  ModelLimitsCell,
-  IpRestrictionsCell,
-} from './api-keys-cells'
-import { useApiKeysColumns } from './api-keys-columns'
+import { formatApiKeyDate } from './api-key-timestamp-cell'
+import { ApiKeyCell } from './api-keys-cells'
+import { DesktopAuthMark, isDesktopAuthApiKey, useApiKeysColumns } from './api-keys-columns'
 import { useApiKeys } from './api-keys-provider'
 import { DataTableBulkActions } from './data-table-bulk-actions'
 import { DataTableRowActions } from './data-table-row-actions'
 
 const route = getRouteApi('/_authenticated/keys/')
-const API_KEYS_COLUMN_VISIBILITY_STORAGE_KEY = 'api-keys:column-visibility'
+const API_KEYS_COLUMN_VISIBILITY_STORAGE_KEY = 'api-keys:column-visibility:v2'
 const API_KEYS_MOBILE_SKELETON_IDS = Array.from(
   { length: 5 },
   (_, index) => `api-key-mobile-skeleton-${index + 1}`
@@ -137,12 +133,6 @@ function ApiKeysMobileList({
       {rows.map((row) => {
         const apiKey = row.original
         const statusConfig = API_KEY_STATUSES[apiKey.status]
-        const groupCell = row
-          .getAllCells()
-          .find((cell) => cell.column.id === 'group')
-        const expiryCell = row
-          .getAllCells()
-          .find((cell) => cell.column.id === 'expired_time')
 
         return (
           <div
@@ -154,18 +144,24 @@ function ApiKeysMobileList({
           >
             <div className='flex items-start justify-between gap-3'>
               <div className='min-w-0'>
-                <div className='text-sm leading-5 font-semibold break-words'>
-                  {apiKey.name}
+                <div className='flex min-w-0 flex-wrap items-center gap-2'>
+                  <div className='text-sm leading-5 font-semibold break-words'>
+                    {apiKey.name}
+                  </div>
+                  {isDesktopAuthApiKey(apiKey.name) ? <DesktopAuthMark /> : null}
+                </div>
+                <div className='text-muted-foreground mt-1 font-mono text-xs'>
+                  {t('ID')} {apiKey.id}
                 </div>
               </div>
-              {statusConfig && (
+              {apiKey.status !== API_KEY_STATUS.ENABLED && statusConfig ? (
                 <StatusBadge
                   label={t(statusConfig.label)}
                   variant={statusConfig.variant}
                   copyable={false}
                   className='shrink-0 px-0 text-xs font-normal'
                 />
-              )}
+              ) : null}
             </div>
 
             <div className='flex min-w-0 items-center justify-between gap-2'>
@@ -175,37 +171,18 @@ function ApiKeysMobileList({
               <DataTableRowActions row={row} />
             </div>
 
-            <div className='min-w-0 space-y-3 py-1'>
+            <div className='grid grid-cols-2 gap-3 border-t pt-2'>
               <div className='min-w-0'>
-                {groupCell &&
-                  flexRender(
-                    groupCell.column.columnDef.cell,
-                    groupCell.getContext()
-                  )}
+                <div className='text-muted-foreground'>{t('Created date')}</div>
+                <div className='tabular-nums'>
+                  {formatApiKeyDate(apiKey.created_time)}
+                </div>
               </div>
-              <ApiKeyQuotaCell apiKey={apiKey} now={now} variant='card' />
-            </div>
-
-            <div className='flex flex-wrap items-center gap-x-5 gap-y-1'>
-              <ModelLimitsCell apiKey={apiKey} detailsTrigger='click' />
-              <IpRestrictionsCell apiKey={apiKey} detailsTrigger='click' />
-            </div>
-
-            <div className='grid grid-cols-3 items-start gap-3 border-t pt-2'>
-              <div className='col-span-2 min-w-0'>
-                <ApiKeyActivityCell
-                  apiKey={apiKey}
-                  now={now}
-                  layout='columns'
-                />
-              </div>
-              <div className='min-w-0 space-y-1 [&_[data-slot=status-badge]]:text-xs [&_[data-slot=status-badge]]:font-normal'>
-                <div className='text-muted-foreground'>{t('Expires')}</div>
-                {expiryCell &&
-                  flexRender(
-                    expiryCell.column.columnDef.cell,
-                    expiryCell.getContext()
-                  )}
+              <div className='min-w-0'>
+                <div className='text-muted-foreground'>{t('Last used date')}</div>
+                <div className='tabular-nums'>
+                  {formatApiKeyDate(apiKey.accessed_time)}
+                </div>
               </div>
             </div>
           </div>
@@ -252,6 +229,7 @@ export function ApiKeysTable() {
     value: tokenFilter,
     inputValue: tokenFilterInput,
     setInputValue: setTokenFilterInput,
+    resetInput: resetTokenFilterInput,
   } = useDebouncedColumnFilter({
     columnFilters,
     columnId: '_tokenSearch',
@@ -261,7 +239,7 @@ export function ApiKeysTable() {
 
   // Fetch data with React Query
   // eslint-disable-next-line @tanstack/query/exhaustive-deps
-  const { data, isLoading, isFetching } = useQuery({
+  const { data, isLoading, isFetching, isError, refetch } = useQuery({
     queryKey: [
       'keys',
       pagination.pageIndex + 1,
@@ -308,6 +286,16 @@ export function ApiKeysTable() {
     data: apiKeys,
     columns,
     enableRowSelection: true,
+    initialColumnVisibility: {
+      select: false,
+      status: false,
+      quota: false,
+      activity_time: false,
+      expired_time: false,
+      group: false,
+      allow_ips: false,
+      model_limits: false,
+    },
     columnFilters,
     columnVisibilityStorageKey: API_KEYS_COLUMN_VISIBILITY_STORAGE_KEY,
     globalFilter,
@@ -321,22 +309,16 @@ export function ApiKeysTable() {
     ensurePageInRange,
   })
 
-  const columnVisibility = table.getState().columnVisibility
-  useEffect(() => {
-    // Restore the dates hidden by the previous default when adopting the combined time column.
-    if (
-      columnVisibility.activity_time === undefined &&
-      columnVisibility.created_time === false &&
-      columnVisibility.accessed_time === false &&
-      columnVisibility.expired_time === false
-    ) {
-      table.setColumnVisibility((previous) => ({
-        ...previous,
-        activity_time: true,
-        expired_time: true,
-      }))
-    }
-  }, [columnVisibility, table])
+  if (isError) {
+    return (
+      <div className='xc-inline-status'>
+        <p className='text-destructive'>{t(ERROR_MESSAGES.LOAD_FAILED)}</p>
+        <Button type='button' variant='outline' size='sm' onClick={() => void refetch()}>
+          {t('Retry')}
+        </Button>
+      </div>
+    )
+  }
 
   return (
     <DataTablePage
@@ -353,6 +335,13 @@ export function ApiKeysTable() {
       toolbarProps={{
         searchPlaceholder: t('Filter by name...'),
         searchDebounceMs: 500,
+        hasAdditionalFilters: Boolean(tokenFilterInput || tokenFilter),
+        onReset: () => {
+          resetTokenFilterInput()
+          onColumnFiltersChange((previous) =>
+            previous.filter((filter) => filter.id !== '_tokenSearch')
+          )
+        },
         additionalSearch: (
           <Input
             placeholder={t('Filter by API key...')}

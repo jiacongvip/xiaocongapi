@@ -37,6 +37,7 @@ import { ApiKeyQuotaCell } from './api-key-quota-cell'
 import {
   ApiKeyActivityCell,
   ApiKeyTimestampCell,
+  formatApiKeyDate,
 } from './api-key-timestamp-cell'
 import {
   ApiKeyCell,
@@ -46,6 +47,16 @@ import {
 import { DataTableRowActions } from './data-table-row-actions'
 
 const EMPTY_GROUP_RATIOS: Record<string, number | string> = {}
+const DESKTOP_AUTH_KEY_PREFIX = 'digital-human-studio-'
+
+export function isDesktopAuthApiKey(name: string) {
+  return name.startsWith(DESKTOP_AUTH_KEY_PREFIX)
+}
+
+export function DesktopAuthMark() {
+  const { t } = useTranslation()
+  return <span className='xc-key-mark'>{t('Desktop authorization')}</span>
+}
 
 function useGroupRatios(): Record<string, number | string> {
   const { data } = useQuery({
@@ -106,11 +117,39 @@ export function useApiKeysColumns(now: number): ColumnDef<ApiKey>[] {
       {
         accessorKey: 'name',
         header: t('Name'),
-        cell: ({ row }) => (
-          <span className='font-medium'>{row.getValue('name')}</span>
-        ),
-        size: 180,
+        cell: ({ row }) => {
+          const name = String(row.getValue('name') ?? '')
+          return (
+            <span className='flex min-w-0 items-center gap-2'>
+              <span className='min-w-0 truncate font-medium' title={name}>
+                {name}
+              </span>
+              {isDesktopAuthApiKey(name) ? <DesktopAuthMark /> : null}
+            </span>
+          )
+        },
+        size: 240,
         meta: { mobileTitle: true },
+      },
+      {
+        id: 'token_id',
+        accessorKey: 'id',
+        header: t('ID'),
+        cell: ({ row }) => (
+          <span className='text-muted-foreground font-mono text-xs'>
+            {row.original.id}
+          </span>
+        ),
+        enableSorting: false,
+        size: 90,
+      },
+      {
+        id: 'key',
+        accessorKey: 'key',
+        header: t('API Key'),
+        cell: ({ row }) => <ApiKeyCell apiKey={row.original} />,
+        enableSorting: false,
+        size: 260,
       },
       {
         accessorKey: 'status',
@@ -133,14 +172,6 @@ export function useApiKeysColumns(now: number): ColumnDef<ApiKey>[] {
         meta: { mobileBadge: true },
       },
       {
-        id: 'key',
-        accessorKey: 'key',
-        header: t('API Key'),
-        cell: ({ row }) => <ApiKeyCell apiKey={row.original} />,
-        enableSorting: false,
-        size: 260,
-      },
-      {
         id: 'quota',
         accessorKey: 'remain_quota',
         header: `${t('Quota')} (${quotaUnit})`,
@@ -149,40 +180,26 @@ export function useApiKeysColumns(now: number): ColumnDef<ApiKey>[] {
         minSize: 260,
       },
       {
-        accessorKey: 'group',
-        header: t('Group'),
-        cell: ({ row }) => {
-          const apiKey = row.original
-          const group = row.getValue('group') as string
-          return (
-            <ApiKeyGroupCell
-              group={group}
-              ratio={groupRatios[group]}
-              crossGroupRetry={apiKey.cross_group_retry}
-              shouldReduceMotion={shouldReduceMotion}
-            />
-          )
-        },
-        size: 220,
-        meta: { mobileHidden: true },
+        id: 'created_date',
+        accessorKey: 'created_time',
+        header: t('Created date'),
+        cell: ({ row }) => (
+          <span className='text-muted-foreground tabular-nums'>
+            {formatApiKeyDate(row.original.created_time)}
+          </span>
+        ),
+        size: 140,
       },
       {
-        id: 'model_limits',
-        accessorKey: 'model_limits',
-        header: t('Models'),
-        cell: ({ row }) => <ModelLimitsCell apiKey={row.original} />,
-        enableSorting: false,
+        id: 'last_used_date',
+        accessorKey: 'accessed_time',
+        header: t('Last used date'),
+        cell: ({ row }) => (
+          <span className='text-muted-foreground tabular-nums'>
+            {formatApiKeyDate(row.original.accessed_time)}
+          </span>
+        ),
         size: 160,
-        meta: { mobileHidden: true },
-      },
-      {
-        id: 'allow_ips',
-        accessorKey: 'allow_ips',
-        header: t('IP Restriction'),
-        cell: ({ row }) => <IpRestrictionsCell apiKey={row.original} />,
-        enableSorting: false,
-        size: 160,
-        meta: { mobileHidden: true },
       },
       {
         id: 'activity_time',
@@ -224,6 +241,42 @@ export function useApiKeysColumns(now: number): ColumnDef<ApiKey>[] {
           )
         },
         size: 180,
+        meta: { mobileHidden: true },
+      },
+      {
+        accessorKey: 'group',
+        header: t('Group'),
+        cell: ({ row }) => {
+          const apiKey = row.original
+          const group = row.getValue('group') as string
+          return (
+            <ApiKeyGroupCell
+              group={group}
+              ratio={groupRatios[group]}
+              crossGroupRetry={apiKey.cross_group_retry}
+              shouldReduceMotion={shouldReduceMotion}
+            />
+          )
+        },
+        size: 220,
+        meta: { mobileHidden: true },
+      },
+      {
+        id: 'model_limits',
+        accessorKey: 'model_limits',
+        header: t('Models'),
+        cell: ({ row }) => <ModelLimitsCell apiKey={row.original} />,
+        enableSorting: false,
+        size: 160,
+        meta: { mobileHidden: true },
+      },
+      {
+        id: 'allow_ips',
+        accessorKey: 'allow_ips',
+        header: t('IP Restriction'),
+        cell: ({ row }) => <IpRestrictionsCell apiKey={row.original} />,
+        enableSorting: false,
+        size: 160,
         meta: { mobileHidden: true },
       },
       {

@@ -27,6 +27,7 @@ import { useTopNavLinks } from '@/hooks/use-top-nav-links'
 
 import { defaultTopNavLinks } from '../config/top-nav.config'
 import type { TopNavLink } from '../types'
+import { ConsoleCurrentPage } from './console-current-page'
 import { Header } from './header'
 import { SystemBrand } from './system-brand'
 import { TopNav } from './top-nav'
@@ -114,7 +115,10 @@ export function AppHeader({
   return (
     <Header>
       <div className='@container/system-brand flex min-w-0 flex-1 items-center gap-1'>
-        <SystemBrand variant='inline' />
+        <div className='xc-console-brand min-w-0'>
+          <SystemBrand variant='inline' />
+        </div>
+        <ConsoleCurrentPage />
         <SystemUpdateAction presentation='version' />
       </div>
 

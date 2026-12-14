@@ -285,9 +285,12 @@ export function Wallet(props: WalletProps) {
   return (
     <>
       <SectionPageLayout>
-        <SectionPageLayout.Title>{t('Wallet')}</SectionPageLayout.Title>
+        <SectionPageLayout.Title>{t('Recharge')}</SectionPageLayout.Title>
+        <SectionPageLayout.Description>
+          {t('Choose an amount. The balance updates after the payment succeeds.')}
+        </SectionPageLayout.Description>
         <SectionPageLayout.Content>
-          <div className='mx-auto flex w-full max-w-7xl flex-col gap-4 sm:gap-5'>
+          <div className='mx-auto flex w-full max-w-5xl flex-col gap-4'>
             <WalletStatsCard user={user} loading={userLoading} />
 
             <div

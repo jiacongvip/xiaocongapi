@@ -20,7 +20,12 @@ import { describe, expect, test } from 'vitest'
 
 import type { AuthUser } from '@/stores/auth-store'
 
-import { getSavedLanguage, sanitizeAuthRedirect } from './auth-redirect'
+import {
+  desktopClaimRedirect,
+  getSavedLanguage,
+  resolveAuthRedirect,
+  sanitizeAuthRedirect,
+} from './auth-redirect'
 
 const origin = 'https://dashboard.example.com'
 
@@ -57,6 +62,65 @@ describe('authentication redirect validation', () => {
   test('rejects invalid or non-HTTP application origins', () => {
     expect(sanitizeAuthRedirect('/dashboard', 'not-an-origin')).toBe(null)
     expect(sanitizeAuthRedirect('/dashboard', 'file:///tmp/app')).toBe(null)
+  })
+})
+
+describe('desktop Honey authorization return', () => {
+  const origin = 'http://127.0.0.1:3000'
+  const honeyAuthorize =
+    'http://127.0.0.1:3080/digital-human-studio/auth/authorize?return=http%3A%2F%2F127.0.0.1%3A3080%2F&auto=1'
+
+  test('allows loopback Honey authorize and authorized callbacks', () => {
+    expect(resolveAuthRedirect(honeyAuthorize, origin)).toEqual({
+      href: honeyAuthorize,
+      mode: 'external',
+    })
+    expect(
+      resolveAuthRedirect(
+        'http://localhost:3080/digital-human-studio/auth/authorized',
+        origin
+      )
+    ).toEqual({
+      href: 'http://localhost:3080/digital-human-studio/auth/authorized',
+      mode: 'external',
+    })
+  })
+
+  test('does not treat Honey callbacks as in-app paths', () => {
+    expect(sanitizeAuthRedirect(honeyAuthorize, origin)).toBe(null)
+  })
+
+  test('allows the public API console to return to the local desktop', () => {
+    expect(
+      resolveAuthRedirect(honeyAuthorize, 'https://xiaocongapi.azheteng.cn')
+    ).toEqual({
+      href: honeyAuthorize,
+      mode: 'external',
+    })
+    const withClaim = desktopClaimRedirect(
+      {
+        href: honeyAuthorize,
+        mode: 'external',
+      },
+      { accessToken: 'access-token', userId: 2, username: 'admin' }
+    )
+    const claimed = new URL(withClaim.href)
+    expect(claimed.hash).toContain('dsh_access_token=access-token')
+    expect(claimed.hash).toContain('dsh_user_id=2')
+    expect(claimed.search).toBe(new URL(honeyAuthorize).search)
+  })
+
+  test('rejects non-loopback and non-auth Honey-looking targets', () => {
+    const unsafeTargets = [
+      'http://example.com/digital-human-studio/auth/authorize',
+      'http://127.0.0.1:3080/dashboard',
+      'http://127.0.0.1:3080/digital-human-studio/auth/authorize/../../evil',
+      'http://evil@127.0.0.1:3080/digital-human-studio/auth/authorize',
+    ]
+
+    for (const target of unsafeTargets) {
+      expect(resolveAuthRedirect(target, origin)).toBe(null)
+    }
   })
 })
 

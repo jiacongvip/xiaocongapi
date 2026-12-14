@@ -30,6 +30,8 @@ import {
 import dayjs from '@/lib/dayjs'
 import { cn } from '@/lib/utils'
 
+import { getDefaultTimeRange } from '../lib/utils'
+
 interface CompactDateTimeRangePickerProps {
   start?: Date
   end?: Date
@@ -81,11 +83,27 @@ export function CompactDateTimeRangePicker({
     setOpen(nextOpen)
   }
 
+  const draftStartDate = fromInputValue(draftStart)
+  const draftEndDate = fromInputValue(draftEnd)
+  const rangeError =
+    draftStartDate && draftEndDate && draftEndDate.getTime() < draftStartDate.getTime()
+      ? t('End time must be after start time')
+      : null
+
   const applyDraft = () => {
+    if (rangeError) return
     onChange({
-      start: fromInputValue(draftStart),
-      end: fromInputValue(draftEnd),
+      start: draftStartDate,
+      end: draftEndDate,
     })
+    setOpen(false)
+  }
+
+  const clearRange = () => {
+    const range = getDefaultTimeRange()
+    setDraftStart(toInputValue(range.start))
+    setDraftEnd(toInputValue(range.end))
+    onChange(range)
     setOpen(false)
   }
 
@@ -227,8 +245,28 @@ export function CompactDateTimeRangePicker({
             </Button>
           </div>
 
-          <div className='flex justify-end'>
-            <Button size='sm' className='h-8' onClick={applyDraft}>
+          {rangeError ? (
+            <p role='alert' className='text-destructive text-sm'>
+              {rangeError}
+            </p>
+          ) : null}
+
+          <div className='flex justify-end gap-2'>
+            <Button
+              type='button'
+              variant='outline'
+              size='sm'
+              className='h-8'
+              onClick={clearRange}
+            >
+              {t('Clear')}
+            </Button>
+            <Button
+              size='sm'
+              className='h-8'
+              onClick={applyDraft}
+              disabled={!!rangeError}
+            >
               {t('Confirm')}
             </Button>
           </div>

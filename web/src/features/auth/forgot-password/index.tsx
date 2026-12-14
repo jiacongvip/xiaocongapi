@@ -16,6 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+
 import { Link } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 
@@ -26,29 +27,17 @@ export function ForgotPassword() {
   const { t } = useTranslation()
   return (
     <AuthLayout>
-      <div className='w-full space-y-8'>
-        <div className='space-y-3'>
-          <h2 className='text-center text-2xl font-semibold tracking-tight sm:text-left'>
-            {t('Forgot password')}
-          </h2>
-          <p className='text-muted-foreground text-left text-sm sm:text-base'>
-            {t(
-              'Enter your registered email and we will send you a link to reset your password.'
-            )}
-          </p>
-          <p className='text-muted-foreground text-left text-sm sm:text-base'>
-            {t("Don't have an account?")}{' '}
-            <Link
-              to='/sign-up'
-              className='hover:text-primary font-medium underline underline-offset-4'
-            >
-              {t('Sign up')}
-            </Link>
-            .
-          </p>
-        </div>
-
+      <div className='w-full space-y-6'>
+        <p className='text-sm leading-6 text-slate-500'>
+          {t(
+            'Enter your registered email and we will send you a link to reset your password.'
+          )}
+        </p>
         <ForgotPasswordForm className='space-y-0' />
+        <div className='flex items-center justify-between text-sm text-slate-500'>
+          <Link to='/sign-in'>{t('Sign in')}</Link>
+          <Link to='/sign-up'>{t('Sign up')}</Link>
+        </div>
       </div>
     </AuthLayout>
   )

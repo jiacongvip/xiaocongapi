@@ -112,6 +112,13 @@ export function ApiKeysPrimaryButtons() {
           )}
         </PopoverContent>
       </Popover>
+      <Button
+        variant='outline'
+        size='sm'
+        render={<a href='/usage-logs/common' />}
+      >
+        {t('View usage by API key')}
+      </Button>
       <Button size='sm' onClick={() => setOpen('create')}>
         <Plus className='h-4 w-4' />
         {t('Create API Key')}

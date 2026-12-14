@@ -24,7 +24,11 @@ import { handleServerError } from '@/lib/handle-server-error'
 
 import { fetchTokenKey, fetchTokenKeysBatch } from '../api'
 import { ERROR_MESSAGES } from '../constants'
-import type { ApiKey, ApiKeysDialogType } from '../types'
+import type {
+  ApiKey,
+  ApiKeysDialogType,
+  CreatedApiKeyResult,
+} from '../types'
 
 type ApiKeysContextType = {
   open: ApiKeysDialogType | null
@@ -41,6 +45,10 @@ type ApiKeysContextType = {
   loadingKeys: Record<number, boolean>
   copiedKeyId: number | null
   markKeyCopied: (id: number) => void
+  createdKeys: CreatedApiKeyResult[]
+  setCreatedKeys: React.Dispatch<
+    React.SetStateAction<CreatedApiKeyResult[]>
+  >
 }
 
 const ApiKeysContext = React.createContext<ApiKeysContextType | null>(null)
@@ -57,6 +65,7 @@ export function ApiKeysProvider({ children }: { children: React.ReactNode }) {
   const pendingRequests = useRef<Record<number, Promise<string | null>>>({})
 
   const [copiedKeyId, setCopiedKeyId] = useState<number | null>(null)
+  const [createdKeys, setCreatedKeys] = useState<CreatedApiKeyResult[]>([])
   const copiedTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined)
 
   useEffect(() => {
@@ -171,6 +180,8 @@ export function ApiKeysProvider({ children }: { children: React.ReactNode }) {
         loadingKeys,
         copiedKeyId,
         markKeyCopied,
+        createdKeys,
+        setCreatedKeys,
       }}
     >
       {children}

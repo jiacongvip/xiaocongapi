@@ -491,6 +491,7 @@ func RelayTask(c *gin.Context) {
 		respondTaskSubmissionError(c, taskErr)
 		return
 	}
+	recordXiaocongClonePassport(c, outcome)
 	presentTaskSubmission(c, outcome)
 }
 

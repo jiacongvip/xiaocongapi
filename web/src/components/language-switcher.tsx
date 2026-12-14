@@ -35,7 +35,11 @@ import { api } from '@/lib/api'
 import { cn } from '@/lib/utils'
 import { useAuthStore } from '@/stores/auth-store'
 
-export function LanguageSwitcher() {
+type LanguageSwitcherProps = {
+  variant?: 'dropdown' | 'zh-en'
+}
+
+export function LanguageSwitcher({ variant = 'dropdown' }: LanguageSwitcherProps) {
   const { i18n, t } = useTranslation()
   const user = useAuthStore((s) => s.auth.user)
   const currentLanguage = normalizeInterfaceLanguage(i18n.language)
@@ -53,12 +57,25 @@ export function LanguageSwitcher() {
     [i18n, user]
   )
 
-  return (
+  const isZh = currentLanguage === 'zhCN' || currentLanguage === 'zhTW'
+  const isEn = currentLanguage === 'en'
+  const showMoreLanguages = !isZh && !isEn
+
+  const dropdown = (
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger
-        render={<Button variant='ghost' size='icon' className='h-9 w-9' />}
+        render={
+          <Button
+            variant='ghost'
+            size='icon'
+            className={cn(
+              'h-9 w-9',
+              variant === 'zh-en' && 'h-6 w-6 text-slate-500'
+            )}
+          />
+        }
       >
-        <Languages className='size-[1.2rem]' />
+        <Languages className={variant === 'zh-en' ? 'size-3.5' : 'size-[1.2rem]'} />
         <span className='sr-only'>{t('Change language')}</span>
       </DropdownMenuTrigger>
       <DropdownMenuContent align='end'>
@@ -79,5 +96,41 @@ export function LanguageSwitcher() {
         ))}
       </DropdownMenuContent>
     </DropdownMenu>
+  )
+
+  if (variant !== 'zh-en') {
+    return dropdown
+  }
+
+  return (
+    <div className='flex items-center gap-1.5'>
+      <div
+        className='xc-lang-capsule'
+        role='group'
+        aria-label={t('Change language')}
+      >
+        <button
+          type='button'
+          className={cn('xc-lang-capsule-item', isZh && 'is-active')}
+          aria-pressed={isZh}
+          onClick={() => {
+            if (!isZh) void handleChangeLanguage('zhCN')
+          }}
+        >
+          中文
+        </button>
+        <button
+          type='button'
+          className={cn('xc-lang-capsule-item', isEn && 'is-active')}
+          aria-pressed={isEn}
+          onClick={() => {
+            if (!isEn) void handleChangeLanguage('en')
+          }}
+        >
+          EN
+        </button>
+      </div>
+      {showMoreLanguages ? dropdown : null}
+    </div>
   )
 }
