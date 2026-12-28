@@ -2,6 +2,9 @@
 #
 # Usage:
 #   1. docker compose -f docker-compose.dev.yml up -d
+#      （默认小葱计费安全模式：不启用 Redis 缓存余额、BATCH_UPDATE_ENABLED=false；
+#       如需 Redis 缓存联调：docker compose -f docker-compose.dev.yml -f docker-compose.dev.redis-cache.yml up -d，
+#       该模式会拦截小葱新原子计费入口，见 docs/xiaocong-billing-deployment.md）
 #   2. make dev-web
 #   3. Open http://localhost:5173 (Rsbuild dev server, API auto-proxied to :3000)
 #
@@ -28,28 +31,22 @@ services:
       - dev_data:/data
     environment:
       - SQL_DSN=postgresql://root:123456@postgres:5432/new-api
-      - REDIS_CONN_STRING=redis://redis
+#      - REDIS_CONN_STRING=redis://redis # 默认不启用；启用后会拦截小葱新原子计费入口
       - TZ=Asia/Shanghai
-      - BATCH_UPDATE_ENABLED=true
+      - BATCH_UPDATE_ENABLED=false
       # Local HTTP dev mode: keep Secure=false and leave TRUSTED_URL unset. This disables the refresh/logout OriginGuard so the :5173 -> :3000 dev proxy works.
       - SESSION_COOKIE_SECURE=false
       # For HTTPS only: set Secure=true and list every exact trusted HTTPS browser Origin. This does not configure relay CORS.
       # - SESSION_COOKIE_SECURE=true
       # - SESSION_COOKIE_TRUSTED_URL=https://example.com,https://admin.example.com
     depends_on:
-      redis:
-        condition: service_started
       postgres:
         condition: service_healthy
     networks:
       - dev-network
 
-  redis:
-    image: redis:7-alpine
-    container_name: new-api-dev-redis
-    restart: unless-stopped
-    networks:
-      - dev-network
+  # Redis 缓存服务已移至可选 overlay：docker-compose.dev.redis-cache.yml
+  # 默认 `docker compose -f docker-compose.dev.yml up -d` 不会启动 Redis，避免误启用拦截小葱原子计费的缓存模式。
 
   postgres:
     image: postgres:15-alpine

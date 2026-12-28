@@ -378,8 +378,15 @@ func migrateDB() error {
 		&UserAccessToken{},
 		&XiaocongDHAsset{},
 		&XiaocongDHAssetBinding{},
+		&XiaocongGatewayTask{},
+		&XiaocongBillingLedger{},
+		&XiaocongBillingOutbox{},
+		&XiaocongBillingOperation{},
 	)
 	if err != nil {
+		return err
+	}
+	if err := migrateXiaocongTaskChargesTable(); err != nil {
 		return err
 	}
 	if err := InitializeUserAuthVersions(); err != nil {

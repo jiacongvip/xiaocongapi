@@ -21,8 +21,11 @@ func SetRouter(router *gin.Engine, assets WebAssets) {
 	SetTaskRouter(router)
 	SetXiaocongDigitalHumanRouter(router)
 	SetXiaocongAutoDLRouter(router)
+	SetXiaocongServiceSwitchRouter(router)
 	SetXiaocongUploadRouter(router)
 	SetXiaocongHotspotRouter(router)
+	SetXiaocongGatewayRouter(router)
+	SetXiaocongUpdateRouter(router)
 	pluginDispatcher := SetPluginRouter(router)
 	frontendBaseUrl := os.Getenv("FRONTEND_BASE_URL")
 	if common.IsMasterNode && frontendBaseUrl != "" {

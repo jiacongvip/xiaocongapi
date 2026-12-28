@@ -7475,6 +7475,7 @@
     "Write a prompt and try it": "プロンプトを書いて試す",
     "Try in the playground": "プレイグラウンドで試す",
     "API open platform": "API プラットフォーム",
-    "This will permanently delete the API key \"{{name}}\". This action cannot be undone.": "APIキー「{{name}}」を完全に削除します。この操作は取り消せません。"
+    "This will permanently delete the API key \"{{name}}\". This action cannot be undone.": "APIキー「{{name}}」を完全に削除します。この操作は取り消せません。",
+    "AI Gateway": "AIゲートウェイ"
   }
 }

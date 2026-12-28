@@ -305,11 +305,16 @@ func ApiSuccessT(c *gin.Context, key string, data any, params ...map[string]any)
 	c.JSON(http.StatusOK, body)
 }
 
-func ApiErrorMsg(c *gin.Context, msg string) {
-	c.JSON(http.StatusOK, gin.H{
+// ApiErrorMsg 返回 HTTP 200 的业务错误（兼容老客户端），fields 可附带机器可判定的受理状态/错误码。
+func ApiErrorMsg(c *gin.Context, msg string, fields ...gin.H) {
+	body := gin.H{
 		"success": false,
 		"message": msg,
-	})
+	}
+	for _, extra := range fields {
+		maps.Copy(body, extra)
+	}
+	c.JSON(http.StatusOK, body)
 }
 
 func ApiSuccess(c *gin.Context, data any) {

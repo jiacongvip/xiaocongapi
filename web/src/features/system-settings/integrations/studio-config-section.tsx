@@ -9,6 +9,7 @@ import { handleServerError } from '@/lib/handle-server-error'
 import { requireServerSuccess } from '@/lib/server-error-message'
 
 import { SettingsSection } from '../components/settings-section'
+import { ServiceSwitchesPanel } from './service-switches-section'
 
 type CoverStyleMeta = {
   badge?: string
@@ -39,6 +40,8 @@ type CoverStyleItem = {
 type PublicAssetCategory =
   | 'music'
   | 'sfx'
+  | 'emotions'
+  | 'voices'
   | 'stickers'
   | 'broll'
   | 'fonts'
@@ -56,10 +59,15 @@ type PublicAssetItem = {
   tags?: string[]
   note?: string
   disabled?: boolean
+  /** 单项内容版本：同名覆盖/改链接后由后端刷新，客户端据此重新下载 */
+  contentVersion?: string
+  updatedAt?: number
 }
 
 type StudioConfig = {
   version: string
+  revision?: number
+  schemaVersion?: number
   updatedAt: number
   editTemplates: Record<string, unknown>[]
   disabledTemplateIds: string[]
@@ -68,6 +76,12 @@ type StudioConfig = {
   publicAssets: {
     disabledIds: string[]
     items: PublicAssetItem[]
+    manifestComplete?: boolean
+    manifestState?: string
+    manifestScope?: string
+    manifestTotal?: number
+    manifestRevision?: string
+    clearedAt?: number
   }
   aiNodeModels: {
     routing: Record<string, string>
@@ -84,14 +98,56 @@ const QUERY_KEY = ['xiaocong', 'studio-config'] as const
 
 const EMPTY_CONFIG: StudioConfig = {
   version: '1',
+  revision: 0,
+  schemaVersion: 2,
   updatedAt: 0,
   editTemplates: [],
   disabledTemplateIds: [],
   coverStyles: [],
   disabledCoverStyleIds: [],
-  publicAssets: { disabledIds: [], items: [] },
+  publicAssets: {
+    disabledIds: [],
+    items: [],
+    manifestComplete: false,
+    manifestState: 'unconfigured',
+    manifestScope: 'full',
+    manifestRevision: '',
+  },
   aiNodeModels: { routing: {}, lockUserOverride: false },
   stockMediaKeys: { pexelsApiKey: '', pixabayApiKey: '', lockUserOverride: false },
+}
+
+function normalizeIncomingStudioConfig(raw: Record<string, any> | null | undefined): StudioConfig {
+  const d = (raw || {}) as Record<string, any>
+  return {
+    ...EMPTY_CONFIG,
+    ...d,
+    revision: typeof d.revision === 'number' ? d.revision : 0,
+    schemaVersion: typeof d.schemaVersion === 'number' ? d.schemaVersion : 2,
+    editTemplates: Array.isArray(d.editTemplates) ? d.editTemplates : [],
+    disabledTemplateIds: Array.isArray(d.disabledTemplateIds) ? d.disabledTemplateIds : [],
+    coverStyles: Array.isArray(d.coverStyles) ? d.coverStyles : [],
+    disabledCoverStyleIds: Array.isArray(d.disabledCoverStyleIds) ? d.disabledCoverStyleIds : [],
+    publicAssets: {
+      disabledIds: Array.isArray(d.publicAssets?.disabledIds) ? d.publicAssets.disabledIds : [],
+      items: Array.isArray(d.publicAssets?.items) ? d.publicAssets.items : [],
+      manifestComplete: Boolean(d.publicAssets?.manifestComplete),
+      manifestState: typeof d.publicAssets?.manifestState === 'string' ? d.publicAssets.manifestState : '',
+      manifestScope: typeof d.publicAssets?.manifestScope === 'string' ? d.publicAssets.manifestScope : '',
+      manifestTotal: typeof d.publicAssets?.manifestTotal === 'number' ? d.publicAssets.manifestTotal : undefined,
+      manifestRevision: typeof d.publicAssets?.manifestRevision === 'string' ? d.publicAssets.manifestRevision : '',
+      clearedAt: typeof d.publicAssets?.clearedAt === 'number' ? d.publicAssets.clearedAt : undefined,
+    },
+    aiNodeModels: {
+      routing: d.aiNodeModels?.routing && typeof d.aiNodeModels.routing === 'object' ? d.aiNodeModels.routing : {},
+      lockUserOverride: Boolean(d.aiNodeModels?.lockUserOverride),
+    },
+    stockMediaKeys: {
+      pexelsApiKey: d.stockMediaKeys?.pexelsApiKey || '',
+      pixabayApiKey: d.stockMediaKeys?.pixabayApiKey || '',
+      lockUserOverride: Boolean(d.stockMediaKeys?.lockUserOverride),
+    },
+  } as StudioConfig
 }
 
 const AI_NODES: Array<{ key: string; label: string; desc: string; placeholder: string }> = [
@@ -108,6 +164,8 @@ const AI_NODES: Array<{ key: string; label: string; desc: string; placeholder: s
 const ASSET_CATEGORIES: Array<{ id: PublicAssetCategory; label: string; accept: string }> = [
   { id: 'music', label: '公共音乐', accept: 'audio/*,.mp3,.wav,.m4a,.aac,.flac,.ogg' },
   { id: 'sfx', label: '公共音效', accept: 'audio/*,.wav,.mp3,.m4a' },
+  { id: 'emotions', label: '情感参考', accept: 'audio/*,.mp3,.wav,.m4a,.aac,.flac,.ogg' },
+  { id: 'voices', label: '公共音色', accept: 'audio/*,.mp3,.wav,.m4a,.aac,.flac,.ogg' },
   { id: 'stickers', label: '公共贴纸', accept: 'image/*,.png,.webp,.gif,.svg' },
   { id: 'broll', label: '公共空镜', accept: 'video/*,.mp4,.mov,.webm' },
   { id: 'fonts', label: '公共字体', accept: '.ttf,.otf,.woff2,.woff' },
@@ -115,6 +173,46 @@ const ASSET_CATEGORIES: Array<{ id: PublicAssetCategory; label: string; accept: 
   { id: 'restyle_bg', label: '换景参考图', accept: 'image/*,.png,.jpg,.jpeg,.webp' },
   { id: 'restyle_outfit', label: '换装参考图', accept: 'image/*,.png,.jpg,.jpeg,.webp' },
 ]
+
+const PUBLIC_ASSET_VALID_CATEGORIES = new Set<string>([
+  ...ASSET_CATEGORIES.map((c) => c.id),
+  'covers',
+])
+
+/** 与后端 validateStudioPublicAssetItems 保持一致：保存前先拦住残缺/重复条目，避免整批被拒 */
+function validatePublicAssetsForSave(items: PublicAssetItem[]): string {
+  const seenIds = new Set<string>()
+  const seenNames = new Set<string>()
+  for (let i = 0; i < items.length; i += 1) {
+    const item = items[i]
+    const row = i + 1
+    const id = String(item?.id || '').trim()
+    if (!id) return `第 ${row} 条公共素材缺少 id，请补全后再保存`
+    if (seenIds.has(id)) return `第 ${row} 条公共素材 id 重复：${id}`
+    seenIds.add(id)
+    const category = String(item?.category || '').trim()
+    if (!category || !PUBLIC_ASSET_VALID_CATEGORIES.has(category)) {
+      return `第 ${row} 条公共素材分类无效：${category || '(空)'}`
+    }
+    const name = String(item?.name || '').trim()
+    if (!name) return `第 ${row} 条公共素材缺少显示名称`
+    const nameKey = `${category}\u0000${name}`
+    if (seenNames.has(nameKey)) return `第 ${row} 条公共素材与前面条目重复（${category} / ${name}）`
+    seenNames.add(nameKey)
+    const url = String(item?.url || '').trim()
+    if (!url) return `第 ${row} 条公共素材缺少公网下载直链（${name}）`
+    if (/\s/.test(url)) return `第 ${row} 条公共素材直链包含空白字符（${name}）`
+    try {
+      const parsed = new URL(url)
+      if ((parsed.protocol !== 'http:' && parsed.protocol !== 'https:') || !parsed.host) {
+        return `第 ${row} 条公共素材直链必须是 http(s) 地址（${name}）`
+      }
+    } catch {
+      return `第 ${row} 条公共素材直链不是有效 URL（${name}）`
+    }
+  }
+  return ''
+}
 
 const COVER_LAYOUTS = [
   { id: 'bottom_bold', label: '底部大号白字' },
@@ -211,7 +309,7 @@ function splitCommaIds(raw: string): string[] {
 
 export function StudioConfigSection() {
   const queryClient = useQueryClient()
-  const [activeTab, setActiveTab] = useState<'models' | 'covers' | 'assets' | 'templates'>('models')
+  const [activeTab, setActiveTab] = useState<'models' | 'covers' | 'assets' | 'templates' | 'service-switches'>('models')
   const [assetCategory, setAssetCategory] = useState<PublicAssetCategory>('music')
   const [uploading, setUploading] = useState(false)
   const [editingTplIdx, setEditingTplIdx] = useState<number | null>(null)
@@ -233,32 +331,12 @@ export function StudioConfigSection() {
       const response = requireServerSuccess(
         (await api.get('/api/xiaocong/studio-config')).data
       ) as { data: StudioConfig }
-      const d = response.data || EMPTY_CONFIG
-      return {
-        ...EMPTY_CONFIG,
-        ...d,
-        editTemplates: Array.isArray(d.editTemplates) ? d.editTemplates : [],
-        disabledTemplateIds: Array.isArray(d.disabledTemplateIds) ? d.disabledTemplateIds : [],
-        coverStyles: Array.isArray(d.coverStyles) ? d.coverStyles : [],
-        disabledCoverStyleIds: Array.isArray(d.disabledCoverStyleIds) ? d.disabledCoverStyleIds : [],
-        publicAssets: {
-          disabledIds: Array.isArray(d.publicAssets?.disabledIds) ? d.publicAssets.disabledIds : [],
-          items: Array.isArray(d.publicAssets?.items) ? d.publicAssets.items : [],
-        },
-        aiNodeModels: {
-          routing: d.aiNodeModels?.routing && typeof d.aiNodeModels.routing === 'object' ? d.aiNodeModels.routing : {},
-          lockUserOverride: Boolean(d.aiNodeModels?.lockUserOverride),
-        },
-        stockMediaKeys: {
-          pexelsApiKey: d.stockMediaKeys?.pexelsApiKey || '',
-          pixabayApiKey: d.stockMediaKeys?.pixabayApiKey || '',
-          lockUserOverride: Boolean(d.stockMediaKeys?.lockUserOverride),
-        },
-      } as StudioConfig
+      return normalizeIncomingStudioConfig(response.data)
     },
   })
 
   const [draft, setDraft] = useState<StudioConfig | null>(null)
+  const [saveConflict, setSaveConflict] = useState<string | null>(null)
   const cfg = draft ?? query.data ?? EMPTY_CONFIG
   const dirty = draft !== null
 
@@ -267,21 +345,66 @@ export function StudioConfigSection() {
   }
 
   const save = useMutation({
-    mutationFn: async (payload: StudioConfig) => {
+    mutationFn: async ({ payload, clearPublicAssets }: { payload: StudioConfig; clearPublicAssets: boolean }) => {
+      // 条件写基线：以最近一次从服务器读到的 version / revision 为准，防止覆盖其他管理员的并发修改
+      const base = query.data ?? EMPTY_CONFIG
+      const requestBody = {
+        ...payload,
+        expectedVersion: base.version || '',
+        expectedRevision: typeof base.revision === 'number' ? base.revision : 0,
+        ...(clearPublicAssets ? { clearPublicAssets: true, confirmClearPublicAssets: true } : {}),
+      }
       const res = requireServerSuccess(
-        (await api.put('/api/xiaocong/studio-config', payload)).data
+        (await api.put('/api/xiaocong/studio-config', requestBody)).data
       ) as { data: StudioConfig }
-      return res.data
+      return normalizeIncomingStudioConfig(res.data)
     },
     onSuccess: (saved) => {
       setDraft(null)
+      setSaveConflict(null)
       queryClient.setQueryData(QUERY_KEY, saved)
       toast.success(`已保存并发布（版本 ${saved.version}），客户端重启或刷新即刻生效`)
     },
-    onError: (error) => {
+    onError: (error: any) => {
+      const status = Number(error?.response?.status || 0)
+      if (status === 409 || status === 412) {
+        const serverMsg = String(error?.response?.data?.message || error?.response?.data?.error || '').trim()
+        setSaveConflict(serverMsg || '后台配置已被其他人更新')
+        toast.error('保存冲突：后台配置已被其他人修改，请点击「刷新最新配置」合并后再保存')
+        return
+      }
       handleServerError(error, '保存客户端工作台总控配置失败')
     },
   })
+
+  const handleSave = () => {
+    const items = Array.isArray(cfg.publicAssets?.items) ? cfg.publicAssets.items : []
+    const invalidReason = validatePublicAssetsForSave(items)
+    if (invalidReason) {
+      toast.error(invalidReason)
+      return
+    }
+    const base = query.data ?? EMPTY_CONFIG
+    const baseHasPublishedList =
+      (base.publicAssets?.items?.length || 0) > 0 || base.publicAssets?.manifestState === 'active'
+    const needsClearConfirm = items.length === 0 && baseHasPublishedList
+    if (needsClearConfirm) {
+      const publishedCount = base.publicAssets?.items?.length || 0
+      const ok = window.confirm(
+        `确认清空公共素材库？\n\n当前云端已发布清单有 ${publishedCount} 条素材（状态：${base.publicAssets?.manifestState || '-'}）。` +
+          '保存后清单会变为 cleared，客户端下次同步会按“明确清空”处理；被旧作品引用的本地原文件仍会保留。'
+      )
+      if (!ok) return
+    }
+    save.mutate({ payload: cfg, clearPublicAssets: needsClearConfirm })
+  }
+
+  const refreshLatestConfig = async () => {
+    setDraft(null)
+    setSaveConflict(null)
+    await query.refetch()
+    toast.success('已刷新为最新配置，请基于最新版本重新修改')
+  }
 
   const uploadCoverForSlot = async (targetId: string, file: File | null | undefined) => {
     if (!targetId || !file) return
@@ -516,6 +639,7 @@ export function StudioConfigSection() {
 
   return (
     <SettingsSection title='客户端工作台总控（热更新）' className='mx-auto w-full max-w-[1180px]'>
+      {activeTab !== 'service-switches' && (
       <div className='flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3'>
         <div className='space-y-0.5'>
           <div className='text-sm font-medium'>
@@ -539,13 +663,27 @@ export function StudioConfigSection() {
             type='button'
             size='sm'
             disabled={save.isPending || query.isLoading}
-            onClick={() => save.mutate(cfg)}
+            onClick={() => handleSave()}
           >
             {save.isPending && '发布中…'}
             {!save.isPending && (dirty ? '保存并发布 *' : '保存并发布')}
           </Button>
         </div>
       </div>
+      )}
+      {activeTab !== 'service-switches' && saveConflict && (
+        <div className='border-destructive/40 bg-destructive/5 flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3 text-xs'>
+          <div className='text-destructive space-y-0.5'>
+            <div className='font-medium'>保存冲突：后台配置已被其他人更新，本次修改未覆盖任何数据</div>
+            <div className='opacity-80'>
+              {saveConflict} · 建议先刷新最新配置，再把自己的修改合并进去重新保存（刷新会丢弃当前未保存的改动）
+            </div>
+          </div>
+          <Button type='button' size='sm' variant='outline' disabled={query.isFetching} onClick={() => void refreshLatestConfig()}>
+            {query.isFetching ? '刷新中…' : '刷新最新配置'}
+          </Button>
+        </div>
+      )}
 
       {/* 顶部功能 Tab */}
       <div className='flex flex-wrap gap-2'>
@@ -554,6 +692,7 @@ export function StudioConfigSection() {
           { id: 'covers' as const, label: `封面风格 (${cfg.coverStyles.length})` },
           { id: 'assets' as const, label: `公共素材库 (${cfg.publicAssets.items.length})` },
           { id: 'templates' as const, label: `剪辑模板 (${cfg.editTemplates.length})` },
+          { id: 'service-switches' as const, label: '上游服务开关' },
         ].map((t) => (
           <Button
             key={t.id}
@@ -941,8 +1080,20 @@ export function StudioConfigSection() {
               <div>
                 <div className='text-sm font-medium'>公共素材库远程增删（同步到所有客户端）</div>
                 <div className='text-muted-foreground text-xs'>
-                  这里新增的素材会自动下载到客户端公共素材库；在这里删除的素材，客户端下次同步时会自动移除（不影响用户自己上传的本地素材）。
+                  这里新增的素材会自动下载到客户端公共素材库；在这里删除的素材，客户端下次同步时会自动移除（不影响用户自己上传的本地素材）；
+                  删除正在被旧作品使用的素材时，客户端只隐藏不删除本地原文件，旧作品不受影响。
                   封面图不放这里，统一去「封面风格」Tab 上传，那边会带上版式和配色。
+                </div>
+                <div className='text-muted-foreground rounded-md border border-dashed px-2 py-1.5 text-[11px]'>
+                  当前清单状态：
+                  {cfg.publicAssets.manifestState === 'active'
+                    ? `完整有效清单（${cfg.publicAssets.items.length} 条 · 清单版本 ${cfg.publicAssets.manifestRevision || '-'}），客户端可安全做增量更新与清理`
+                    : cfg.publicAssets.manifestState === 'cleared'
+                      ? '主动清空（保存后的云端清单为空，客户端会按明确清空处理；被旧作品引用的原文件仍会保留）'
+                      : cfg.publicAssets.manifestState === 'legacy'
+                        ? '历史配置（客户端仅新增/更新，不清理本地缓存；重新保存一次即升级为完整清单）'
+                        : '未配置（客户端不会清理本地缓存；首次保存后生效）'}
+                  {cfg.revision ? ` · 配置修订号 r${cfg.revision}` : ''}
                 </div>
                 {cfg.publicAssets.items.some((x) => x.category === 'covers') && (
                   <div className='border-destructive/40 bg-destructive/5 flex flex-wrap items-center gap-2 rounded-md border px-2 py-1.5 text-[11px]'>
@@ -1042,7 +1193,7 @@ export function StudioConfigSection() {
               <div className='space-y-2'>
                 {filteredAssets.map(({ item, globalIndex }) => {
                   const isImage = ['stickers', 'restyle_bg', 'restyle_outfit', 'covers'].includes(item.category)
-                  const isAudio = ['music', 'sfx'].includes(item.category)
+                  const isAudio = ['music', 'sfx', 'emotions'].includes(item.category)
                   return (
                     <div
                       key={item.id}
@@ -1093,23 +1244,36 @@ export function StudioConfigSection() {
                           onChange={(e) =>
                             updateCfg((prev) => {
                               const next = [...prev.publicAssets.items]
-                              next[globalIndex] = { ...item, url: e.target.value }
+                              // 改直链视为同名素材内容更新：清掉旧内容版本，保存后由后端重新生成，客户端才会重新拉取
+                              next[globalIndex] = {
+                                ...item,
+                                url: e.target.value,
+                                contentVersion: undefined,
+                                updatedAt: Date.now(),
+                              }
                               return { ...prev, publicAssets: { ...prev.publicAssets, items: next } }
                             })
                           }
                         />
-                        <Input
-                          className='h-7 text-xs'
-                          value={item.note || ''}
-                          placeholder='备注 / 适用场景'
-                          onChange={(e) =>
-                            updateCfg((prev) => {
-                              const next = [...prev.publicAssets.items]
-                              next[globalIndex] = { ...item, note: e.target.value }
-                              return { ...prev, publicAssets: { ...prev.publicAssets, items: next } }
-                            })
-                          }
-                        />
+                        <div className='flex items-center gap-2'>
+                          <Input
+                            className='h-7 flex-1 text-xs'
+                            value={item.note || ''}
+                            placeholder='备注 / 适用场景'
+                            onChange={(e) =>
+                              updateCfg((prev) => {
+                                const next = [...prev.publicAssets.items]
+                                next[globalIndex] = { ...item, note: e.target.value }
+                                return { ...prev, publicAssets: { ...prev.publicAssets, items: next } }
+                              })
+                            }
+                          />
+                          {item.contentVersion && (
+                            <span className='text-muted-foreground shrink-0 text-[10px]' title='内容版本变化时客户端会重新下载'>
+                              内容版本 {String(item.contentVersion).slice(0, 18)}
+                            </span>
+                          )}
+                        </div>
                       </div>
                       <div className='flex justify-end md:col-span-1'>
                         <Button
@@ -1140,7 +1304,7 @@ export function StudioConfigSection() {
               <Input
                 className='h-8 text-xs'
                 value={cfg.publicAssets.disabledIds.join(', ')}
-                placeholder='例如：builtin:sfx:old_whoosh.wav, builtin:music:story_hardship'
+                placeholder='例如：builtin:sfx:old_whoosh.wav, builtin:music:story_hardship, builtin:emo-warm-chat'
                 onChange={(e) =>
                   updateCfg((prev) => ({
                     ...prev,
@@ -1620,6 +1784,9 @@ export function StudioConfigSection() {
           </div>
         </div>
       )}
+
+      {/* TAB 5: 上游服务开关（即时生效） */}
+      {activeTab === 'service-switches' && <ServiceSwitchesPanel />}
     </SettingsSection>
   )
 }

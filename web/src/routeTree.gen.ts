@@ -42,6 +42,7 @@ import { Route as AuthenticatedChatChatIdRouteImport } from './routes/_authentic
 import { Route as AuthenticatedDashboardIndexRouteImport } from './routes/_authenticated/dashboard/index'
 import { Route as AuthenticatedDashboardSectionRouteImport } from './routes/_authenticated/dashboard/$section'
 import { Route as AuthenticatedErrorsErrorRouteImport } from './routes/_authenticated/errors/$error'
+import { Route as AuthenticatedGatewayIndexRouteImport } from './routes/_authenticated/gateway/index'
 import { Route as AuthenticatedInterfaceDocsIndexRouteImport } from './routes/_authenticated/interface-docs/index'
 import { Route as AuthenticatedKeysIndexRouteImport } from './routes/_authenticated/keys/index'
 import { Route as AuthenticatedModelsIndexRouteImport } from './routes/_authenticated/models/index'
@@ -244,6 +245,12 @@ const AuthenticatedErrorsErrorRoute =
   AuthenticatedErrorsErrorRouteImport.update({
     id: '/errors/$error',
     path: '/errors/$error',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedGatewayIndexRoute =
+  AuthenticatedGatewayIndexRouteImport.update({
+    id: '/gateway/',
+    path: '/gateway/',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
 const AuthenticatedInterfaceDocsIndexRoute =
@@ -483,6 +490,7 @@ export interface FileRoutesByFullPath {
   '/autodl/': typeof AuthenticatedAutodlIndexRoute
   '/channels/': typeof AuthenticatedChannelsIndexRoute
   '/dashboard/': typeof AuthenticatedDashboardIndexRoute
+  '/gateway/': typeof AuthenticatedGatewayIndexRoute
   '/interface-docs/': typeof AuthenticatedInterfaceDocsIndexRoute
   '/keys/': typeof AuthenticatedKeysIndexRoute
   '/models/': typeof AuthenticatedModelsIndexRoute
@@ -549,6 +557,7 @@ export interface FileRoutesByTo {
   '/autodl': typeof AuthenticatedAutodlIndexRoute
   '/channels': typeof AuthenticatedChannelsIndexRoute
   '/dashboard': typeof AuthenticatedDashboardIndexRoute
+  '/gateway': typeof AuthenticatedGatewayIndexRoute
   '/interface-docs': typeof AuthenticatedInterfaceDocsIndexRoute
   '/keys': typeof AuthenticatedKeysIndexRoute
   '/models': typeof AuthenticatedModelsIndexRoute
@@ -619,6 +628,7 @@ export interface FileRoutesById {
   '/_authenticated/autodl/': typeof AuthenticatedAutodlIndexRoute
   '/_authenticated/channels/': typeof AuthenticatedChannelsIndexRoute
   '/_authenticated/dashboard/': typeof AuthenticatedDashboardIndexRoute
+  '/_authenticated/gateway/': typeof AuthenticatedGatewayIndexRoute
   '/_authenticated/interface-docs/': typeof AuthenticatedInterfaceDocsIndexRoute
   '/_authenticated/keys/': typeof AuthenticatedKeysIndexRoute
   '/_authenticated/models/': typeof AuthenticatedModelsIndexRoute
@@ -688,6 +698,7 @@ export interface FileRouteTypes {
     | '/autodl/'
     | '/channels/'
     | '/dashboard/'
+    | '/gateway/'
     | '/interface-docs/'
     | '/keys/'
     | '/models/'
@@ -754,6 +765,7 @@ export interface FileRouteTypes {
     | '/autodl'
     | '/channels'
     | '/dashboard'
+    | '/gateway'
     | '/interface-docs'
     | '/keys'
     | '/models'
@@ -823,6 +835,7 @@ export interface FileRouteTypes {
     | '/_authenticated/autodl/'
     | '/_authenticated/channels/'
     | '/_authenticated/dashboard/'
+    | '/_authenticated/gateway/'
     | '/_authenticated/interface-docs/'
     | '/_authenticated/keys/'
     | '/_authenticated/models/'
@@ -1108,6 +1121,13 @@ declare module '@tanstack/react-router' {
       path: '/errors/$error'
       fullPath: '/errors/$error'
       preLoaderRoute: typeof AuthenticatedErrorsErrorRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/gateway/': {
+      id: '/_authenticated/gateway/'
+      path: '/gateway'
+      fullPath: '/gateway/'
+      preLoaderRoute: typeof AuthenticatedGatewayIndexRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/interface-docs/': {
@@ -1452,6 +1472,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedAutodlIndexRoute: typeof AuthenticatedAutodlIndexRoute
   AuthenticatedChannelsIndexRoute: typeof AuthenticatedChannelsIndexRoute
   AuthenticatedDashboardIndexRoute: typeof AuthenticatedDashboardIndexRoute
+  AuthenticatedGatewayIndexRoute: typeof AuthenticatedGatewayIndexRoute
   AuthenticatedInterfaceDocsIndexRoute: typeof AuthenticatedInterfaceDocsIndexRoute
   AuthenticatedKeysIndexRoute: typeof AuthenticatedKeysIndexRoute
   AuthenticatedModelsIndexRoute: typeof AuthenticatedModelsIndexRoute
@@ -1480,6 +1501,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedAutodlIndexRoute: AuthenticatedAutodlIndexRoute,
   AuthenticatedChannelsIndexRoute: AuthenticatedChannelsIndexRoute,
   AuthenticatedDashboardIndexRoute: AuthenticatedDashboardIndexRoute,
+  AuthenticatedGatewayIndexRoute: AuthenticatedGatewayIndexRoute,
   AuthenticatedInterfaceDocsIndexRoute: AuthenticatedInterfaceDocsIndexRoute,
   AuthenticatedKeysIndexRoute: AuthenticatedKeysIndexRoute,
   AuthenticatedModelsIndexRoute: AuthenticatedModelsIndexRoute,

@@ -7475,6 +7475,7 @@
     "Write a prompt and try it": "Écrivez une invite et essayez",
     "Try in the playground": "Essayer dans le playground",
     "API open platform": "Plateforme API",
-    "This will permanently delete the API key \"{{name}}\". This action cannot be undone.": "Cela supprimera définitivement la clé API « {{name}} ». Cette action est irréversible."
+    "This will permanently delete the API key \"{{name}}\". This action cannot be undone.": "Cela supprimera définitivement la clé API « {{name}} ». Cette action est irréversible.",
+    "AI Gateway": "Passerelle IA"
   }
 }

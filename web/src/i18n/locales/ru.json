@@ -7475,6 +7475,7 @@
     "Write a prompt and try it": "Напишите запрос и попробуйте",
     "Try in the playground": "Попробовать в playground",
     "API open platform": "API-платформа",
-    "This will permanently delete the API key \"{{name}}\". This action cannot be undone.": "Это навсегда удалит API-ключ «{{name}}». Действие нельзя отменить."
+    "This will permanently delete the API key \"{{name}}\". This action cannot be undone.": "Это навсегда удалит API-ключ «{{name}}». Действие нельзя отменить.",
+    "AI Gateway": "AI-шлюз"
   }
 }

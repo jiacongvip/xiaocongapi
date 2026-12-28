@@ -52,6 +52,7 @@ const navGroups: NavGroup[] = [
     items: [
       { id: 'digital-human', label: '数字人' },
       { id: 'autodl', label: 'AutoDL 算力机' },
+      { id: 'gateway', label: '智能网关' },
     ],
   },
   {
@@ -195,6 +196,13 @@ function CopyButton({
     window.setTimeout(() => setState('idle'), 1600)
   }
 
+  let buttonLabel = label
+  if (state === 'copied') {
+    buttonLabel = '已复制'
+  } else if (state === 'error') {
+    buttonLabel = '复制失败'
+  }
+
   return (
     <button
       type='button'
@@ -202,7 +210,7 @@ function CopyButton({
       className='inline-flex shrink-0 items-center gap-1.5 rounded-md border border-[#e5e7eb] bg-white px-2.5 py-1.5 text-[12px] text-[#4b5563] transition-colors hover:border-[#4d6bfe] hover:text-[#3151d3]'
     >
       <span className='text-[13px] leading-none'>⧉</span>
-      {state === 'copied' ? '已复制' : state === 'error' ? '复制失败' : label}
+      {buttonLabel}
     </button>
   )
 }
@@ -281,6 +289,7 @@ export function DeepSeekDocsPage() {
                 ['API 文档', 'chat'],
                 ['数字人', 'digital-human'],
                 ['算力机', 'autodl'],
+                ['智能网关', 'gateway'],
               ].map(([label, id]) => (
                 <button
                   key={id}
@@ -370,8 +379,8 @@ export function DeepSeekDocsPage() {
                 首次调用 API
               </h1>
               <p className='mt-5 max-w-[700px] text-[15px] leading-7 text-[#4b5563]'>
-                小葱 API 提供与 OpenAI、Anthropic 兼容的 HTTP 接口，同时内置视频任务插件、数字人和
-                AutoDL 算力机扩展。你可以在不改业务代码的情况下，用现有 SDK 或兼容客户端直接接入。
+                小葱 API 提供与 OpenAI、Anthropic 兼容的 HTTP 接口，同时内置视频任务插件、数字人、
+                AutoDL 算力机和智能网关扩展。你可以在不改业务代码的情况下，用现有 SDK 或兼容客户端直接接入。
               </p>
             </div>
 
@@ -757,6 +766,137 @@ xiaocong.autodl_art_concurrency = 1`}
   -X POST \\
   -H "Authorization: Bearer $XIAOCONG_API_KEY"`}
               />
+            </Section>
+
+            <Section id='gateway' title='智能网关' doc={docsMd}>
+              <p>
+                智能网关把后台配置好的工作流统一成一个入口：下游传 <code>api_code</code> 和业务字段，网关负责字段映射、上游线路切换、同步或异步处理以及返回结构整理。
+              </p>
+              <Endpoint method='POST' path='/v1/xiaocong/gateway/task' desc='提交任务，立即返回网关任务 ID' />
+              <Endpoint method='GET' path='/v1/xiaocong/gateway/task/:id' desc='查询任务状态和最终结果' />
+              <ParamTable
+                rows={[
+                  ['api_code', 'string', '是', '后台配置的工作流编码。'],
+                  ['xianlu', 'string', '否', '首选上游线路编码；不传时走工作流默认分组。'],
+                  ['其他字段', '—', '按工作流', '字段名和结构按工作流输入字段填写；配置了默认值的字段，下游不传或为空时自动补默认值。'],
+                ]}
+              />
+              <CodeBlock
+                code={`curl -X POST ${origin}/v1/xiaocong/gateway/task \\
+  -H "Authorization: Bearer $XIAOCONG_API_KEY" \\
+  -H "Content-Type: application/json" \\
+  -d '{
+    "api_code": "image_generate",
+    "xianlu": "line_a",
+    "model": "gpt-image-2",
+    "prompt": "设计一张竖版科技产品发布海报",
+    "size": "1024x1536",
+    "imgs": [{"image_url": "https://example.com/reference.png"}]
+  }'`}
+              />
+              <p>提交成功立即返回网关任务 ID，后台继续提交上游：</p>
+              <CodeBlock
+                code={`{
+  "code": 0,
+  "msg": "ok",
+  "data": {
+    "task_id": "gw_xxxx",
+    "status": "pending",
+    "line_code": ""
+  }
+}`}
+              />
+              <p>提交后每 3～10 秒查询一次，直到 <code>status</code> 为 <code>success</code> 或 <code>failed</code>：</p>
+              <CodeBlock
+                code={`curl ${origin}/v1/xiaocong/gateway/task/gw_xxxx \\
+  -H "Authorization: Bearer $XIAOCONG_API_KEY"`}
+              />
+              <CodeBlock
+                code={`{
+  "code": 0,
+  "msg": "ok",
+  "data": {
+    "task_id": "gw_xxxx",
+    "status": "success",
+    "line_code": "line_a",
+    "result": {
+      "status": "success",
+      "video_url": "https://.../result.png",
+      "ys_data": { "status": "completed" }
+    }
+  }
+}`}
+              />
+              <Note>
+                响应模式在后台工作流里配置：<code>sync</code> 同步直出，一次请求直接等最终结果，等待上限由上游线路「超时时间（秒）」控制；<code>async</code> 异步轮询，按轮询间隔查询任务状态；<code>auto</code> 自动识别。轮询间隔不是请求超时。
+              </Note>
+              <p>
+                任务状态：<code>pending</code> 待执行、<code>running</code> 执行中、<code>success</code> 成功、<code>failed</code> 失败。成功时看 <code>result</code>，失败时看 <code>error</code>。常见错误码：<code>40001</code> 参数错误，<code>40401</code> / <code>40402</code> 工作流不存在或已停用，<code>40403</code> 线路不存在，<code>40404</code> 任务不存在，<code>50201</code> 所有候选线路失败，<code>50401</code> 上游轮询超时。
+              </p>
+              <h3 className='text-[16px] font-semibold text-[#1f2329]'>自定义返回变量名</h3>
+              <p>
+                后台「上游返回抽取」里的 <code>code</code>、<code>id</code>、<code>status</code>、<code>video_url</code>、<code>ys_data</code> 支持按线路改成自定义变量名，例如把 <code>video_url</code> 改成 <code>image_url</code>、<code>id</code> 改成 <code>task_id</code>。返回模板里直接用自定义名引用，例如 <code>{'{{image_url}}'}</code>；原来的默认变量名仍然兼容。留空则恢复默认名，变量名不能重复。
+              </p>
+              <h3 className='text-[16px] font-semibold text-[#1f2329]'>
+                数组与多上游结构自动适配
+              </h3>
+              <p>
+                同一工作流/分组里的多条上游线路可能要求不同的请求结构：有的只要参考图片/音频/视频数组，有的把提示词和参考素材都放进 <code>content</code> 混合数组（如火山 Ark 视频接口的 <code>text</code> / <code>image_url</code> / <code>video_url</code> / <code>audio_url</code> 项），有的把图片、音频拆成不同字段。下游只需要按工作流约定传一套统一结构（如 <code>prompt</code> + <code>references</code> 多态数组，元素含 <code>type=image|audio|video</code>、<code>url</code>，可选 <code>name</code>/<code>role</code>），每条线路在后台各自配置请求映射即可自动适配，同组线路可以互相兜底。
+              </p>
+              <CodeBlock
+                code={`{
+  "references": {
+    "$map": "{{references}}",
+    "$as": { "type": "{{item.type}}", "url": "{{item.url}}", "name": "{{item.name}}" },
+    "$default": ["https://example.com/default.png"]
+  }
+}`}
+              />
+              <p>后台可视化里不需要手写 JSON，每条线路独立配置、自动生效：</p>
+              <ul>
+                <li>
+                  <strong>单源数组映射（<code>$map</code>）</strong>：选择一个下游数组，可填写「筛选字段 / 筛选值」只保留某类元素（如 <code>type=image</code>，多个值填 <code>["image","video"]</code>，对应 <code>$filter</code>），再选择「数组元素结构」预设（<code>image_url</code> / <code>type + url</code> / <code>references</code> 素材结构 / 按媒体类型分结构 / 纯 URL / 自定义模板）。「按媒体类型分结构」对应 <code>$switch</code>，会按 <code>{'{{item.type}}'}</code> 自动生成 <code>image_url</code> / <code>video_url</code> / <code>audio_url</code> 项。选择「references 素材结构」时还可以填写「type 字段值映射」：下游统一用 <code>image</code> / <code>video</code> / <code>audio</code>，每条线路可分别映射成上游要求的叫法（如 A 上游图片填 <code>img</code>、B 上游图片填 <code>images</code>，留空直接传原值），底层自动生成 <code>$switch</code>。
+                </li>
+                <li>
+                  <strong>多段拼接（<code>$concat</code>）</strong>：把固定项（如 <code>{'{"type":"text","text":"{{prompt}}"}'}</code>）和多个筛选后的数组片段按顺序拼成一个混合数组；没有匹配项的数组片段自动跳过，不会留下空元素。
+                </li>
+                <li>
+                  <strong>默认值（<code>$default</code>）</strong>：填 JSON 数组，下游未传、空白或传空数组时使用，并同样按元素结构转换；下游传了非空数组则以实际传入为准。如果下游传了数组但筛选后为空，不会回落默认值。配置默认值后 <code>$omitWhenEmpty</code> 不会触发省略；默认数组为空时不传该字段，也可以关闭该开关让上游收到空数组 <code>[]</code>。
+                </li>
+              </ul>
+              <p>混合 <code>content</code> 数组示例（火山等上游）：</p>
+              <CodeBlock
+                code={`{
+  "content": {
+    "$concat": [
+      { "type": "text", "text": "{{prompt}}" },
+      {
+        "$map": "{{references}}",
+        "$filter": { "type": "image" },
+        "$as": {
+          "$switch": "{{item.type}}",
+          "cases": {
+            "image": { "type": "image_url", "image_url": { "url": "{{item.url}}" } },
+            "video": { "type": "video_url", "video_url": { "url": "{{item.url}}" } },
+            "audio": { "type": "audio_url", "audio_url": { "url": "{{item.url}}" } }
+          }
+        }
+      }
+    ]
+  }
+}`}
+              />
+              <h3>扣费规则</h3>
+              <p>
+                智能网关按次扣平台额度：后台工作流可设置「默认扣费额度（额度/次）」，每条线路分支还可以单独设置扣费额度覆盖（留空或 0 使用工作流默认，工作流默认也为 0 则表示该工作流不扣费）。
+              </p>
+              <ul>
+                <li>提交任务时按本次候选线路里的最高价格预扣额度和令牌余额；余额不足会直接返回 <code>40201</code>（令牌或账户剩余额度不足），任务不会创建。</li>
+                <li>任务成功时按实际成功线路的价格结算，多预扣的差额自动退回；用户与令牌的额度、用量和消费日志都会同步记录，任务详情里可查看「计费状态 / 预扣额度 / 实际扣费额度」。</li>
+                <li>所有候选线路都失败时全额退回预扣额度，任务详情计费状态为「已退回」；后台手动重试失败任务会重新按当前价格预扣。</li>
+                <li>工作流和线路的扣费额度都未配置（均为 0）时任务免费，不计费也不写消费日志；后台「试运行」不扣费。</li>
+                <li>失败自动兜底：请求构造失败、上游提交报错或上游明确返回失败状态时自动切换下一条候选线路；一旦上游已受理并返回任务 ID，后续轮询超时或网络异常不会自动切换其他线路重提，避免重复创建任务和重复扣费，请先到上游核实任务状态。</li>
+              </ul>
             </Section>
 
             <Section id='auth' title='认证与额度' doc={docsMd}>

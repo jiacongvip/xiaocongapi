@@ -24,6 +24,10 @@ const (
 var batchUpdateStores []map[int]int
 var batchUpdateLocks []sync.Mutex
 
+// batchFlushMu 保证“排干单个用户/令牌待落库增量 + 事务结清”与后台批量落库互斥，
+// 防止已排干的增量被批量任务重复或延迟写入，导致余额校验看到过期数据。
+var batchFlushMu sync.Mutex
+
 func init() {
 	for range BatchUpdateTypeCount {
 		batchUpdateStores = append(batchUpdateStores, make(map[int]int))
@@ -62,6 +66,8 @@ func addNewRecord(type_ int, id int, value int) {
 }
 
 func batchUpdate() {
+	batchFlushMu.Lock()
+	defer batchFlushMu.Unlock()
 	// check if there's any data to update
 	hasData := false
 	for i := range BatchUpdateTypeCount {

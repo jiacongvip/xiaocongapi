@@ -19,6 +19,7 @@ func SetXiaocongDigitalHumanRouter(router *gin.Engine) {
 		// 通用 ComfyUI 工作流（如 H3 图生视频-音频同步 自动对口型）
 		group.POST("/comfyui/run", controller.PostXiaocongComfyRun)
 		group.GET("/comfyui/result", controller.GetXiaocongComfyResult)
+		group.GET("/comfyui/status", controller.GetXiaocongComfyStatus)
 		// 自有 5090 / 本机 ComfyUI（标准 /prompt + /history 协议，不走额度）
 		group.POST("/comfyui/local/run", controller.PostXiaocongLocalComfyRun)
 		group.GET("/comfyui/local/result", controller.GetXiaocongLocalComfyResult)

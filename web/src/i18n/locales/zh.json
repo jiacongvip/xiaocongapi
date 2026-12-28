@@ -6183,7 +6183,7 @@
     "Task plugins": "任务插件",
     "Task Plugins": "任务插件",
     "AutoDL Compute": "算力机",
-    "API Docs": "接口说明",
+    "API Docs": "API 文档",
     "Task pricing": "任务定价",
     "Task pricing must be converted manually using the task usage schema.": "任务定价需根据任务用量定义手动转换。",
     "Task timed out": "任务超时",
@@ -7399,7 +7399,6 @@
     "Failed to load Qiniu settings": "加载七牛云配置失败",
     "Save Qiniu settings": "保存七牛云配置",
     "Open Platform": "开放平台",
-    "API Docs": "API 文档",
     "Create and manage your own API keys": "创建并管理你自己的 API 密钥",
     "Sign in to the console, create named API keys for your applications, and review usage by time and key. This site issues keys for this platform only.": "登录控制台，为你的应用创建已命名的 API 密钥，并按时间和密钥查看用量。本站只签发本平台自己的密钥。",
     "What you can do": "你可以做什么",
@@ -7493,6 +7492,7 @@
     "Write a prompt and try it": "输入提示，开始试用",
     "Try in the playground": "开始试用",
     "API open platform": "API 开放平台",
-    "This will permanently delete the API key \"{{name}}\". This action cannot be undone.": "将永久删除 API 密钥「{{name}}」。此操作无法撤销。"
+    "This will permanently delete the API key \"{{name}}\". This action cannot be undone.": "将永久删除 API 密钥「{{name}}」。此操作无法撤销。",
+    "AI Gateway": "智能网关"
   }
 }

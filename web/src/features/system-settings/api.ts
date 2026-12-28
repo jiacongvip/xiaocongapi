@@ -44,6 +44,21 @@ export async function updateSystemOption(request: UpdateOptionRequest) {
   return res.data
 }
 
+export async function uploadSystemLogo(file: File) {
+  const res = await api.post('/api/xiaocong/branding/logo', file, {
+    headers: {
+      'content-type': file.type || 'application/octet-stream',
+      'X-File-Name': encodeURIComponent(file.name || 'logo.png'),
+    },
+  })
+  return res.data
+}
+
+export async function resetSystemLogo() {
+  const res = await api.delete('/api/xiaocong/branding/logo')
+  return res.data
+}
+
 export async function updatePasskeyDomains(
   request: UpdatePasskeyDomainsRequest
 ) {

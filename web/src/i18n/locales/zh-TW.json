@@ -7489,6 +7489,7 @@
     "Write a prompt and try it": "輸入提示，開始試用",
     "Try in the playground": "開始試用",
     "API open platform": "API 開放平台",
-    "This will permanently delete the API key \"{{name}}\". This action cannot be undone.": "將永久刪除 API 金鑰「{{name}}」。此操作無法復原。"
+    "This will permanently delete the API key \"{{name}}\". This action cannot be undone.": "將永久刪除 API 金鑰「{{name}}」。此操作無法復原。",
+    "AI Gateway": "智慧閘道"
   }
 }

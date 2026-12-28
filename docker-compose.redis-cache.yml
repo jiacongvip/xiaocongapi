@@ -1,0 +1,27 @@
+# 可选：Redis 缓存模式（非默认，不用于需要小葱新原子计费的生产收费部署）
+#
+# 用法：
+#   docker compose -f docker-compose.yml -f docker-compose.redis-cache.yml up -d
+#
+# ⚠️ 启用 Redis 后，小葱网关预扣/退款与 IndexTTS/ComfyUI 按秒计费等
+#    新原子计费入口会被明确拦截（保留查询与历史账本，不会并行扣款）。
+#    该模式仅用于缓存联调或暂不启用小葱收费的场景；受支持的收费部署请使用
+#    默认 docker-compose.yml（不设置 REDIS_CONN_STRING），详见
+#    docs/xiaocong-billing-deployment.md。
+services:
+  new-api:
+    environment:
+      - REDIS_CONN_STRING=${XIAOCONG_REDIS_CONN_STRING:-redis://:123456@redis:6379}
+      - BATCH_UPDATE_ENABLED=true
+    depends_on:
+      - redis
+      - postgres
+
+  # Redis 服务本体也只在显式追加本 overlay 时才创建/启动
+  redis:
+    image: redis:7-alpine
+    container_name: redis
+    restart: always
+    command: ["redis-server", "--requirepass", "123456"]  # ⚠️ IMPORTANT: Change this password in production!
+    networks:
+      - new-api-network

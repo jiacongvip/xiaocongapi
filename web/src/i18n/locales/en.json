@@ -7399,7 +7399,6 @@
     "Failed to load Qiniu settings": "Failed to load Qiniu settings",
     "Save Qiniu settings": "Save Qiniu settings",
     "Open Platform": "Open Platform",
-    "API Docs": "API Docs",
     "Create and manage your own API keys": "Create and manage your own API keys",
     "Sign in to the console, create named API keys for your applications, and review usage by time and key. This site issues keys for this platform only.": "Sign in to the console, create named API keys for your applications, and review usage by time and key. This site issues keys for this platform only.",
     "What you can do": "What you can do",
@@ -7493,6 +7492,7 @@
     "Write a prompt and try it": "Write a prompt and try it",
     "Try in the playground": "Try in the playground",
     "API open platform": "API Platform",
-    "This will permanently delete the API key \"{{name}}\". This action cannot be undone.": "This will permanently delete the API key \"{{name}}\". This action cannot be undone."
+    "This will permanently delete the API key \"{{name}}\". This action cannot be undone.": "This will permanently delete the API key \"{{name}}\". This action cannot be undone.",
+    "AI Gateway": "AI Gateway"
   }
 }

@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"encoding/base64"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -39,10 +40,9 @@ func TestUploadToQiniuPublishesFile(t *testing.T) {
 		file, _, err := r.FormFile("file")
 		require.NoError(t, err)
 		defer file.Close()
-		buf := new(strings.Builder)
-		_, err = buf.ReadFrom(file)
+		data, err := io.ReadAll(file)
 		require.NoError(t, err)
-		gotContent = buf.String()
+		gotContent = string(data)
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{"key":"` + gotKey + `","hash":"h"}`))
 	}))

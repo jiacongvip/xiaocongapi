@@ -164,6 +164,21 @@ var accessTokenRouteRules = map[string]accessTokenRouteRule{
 	"POST /api/option/waffo-pancake/subscription-product":        accessTokenScopeRule("option:write"),
 	"GET /api/option/waffo-pancake/subscription-product-options": accessTokenScopeRule("option:read"),
 
+	// router/xiaocong-update-router.go: /api/xiaocong/updates
+	"GET /api/xiaocong/updates":           accessTokenScopeRule("ops:read"),
+	"POST /api/xiaocong/updates/upload":   accessTokenScopeRule("ops:write"),
+	"POST /api/xiaocong/updates/publish":  accessTokenScopeRule("ops:write"),
+	"POST /api/xiaocong/updates/rollback": accessTokenScopeRule("ops:write"),
+
+	// router/xiaocong-service-switch-router.go: /api/xiaocong/service-switches
+	"GET /api/xiaocong/service-switches":         accessTokenScopeRule("ops:read"),
+	"POST /api/xiaocong/service-switches/toggle": accessTokenScopeRule("ops:write"),
+
+	// router/xiaocong-upload-router.go: /api/xiaocong/studio-config（客户端工作台总控：公共素材库/模板/封面风格等）
+	"GET /api/xiaocong/studio-config":         accessTokenScopeRule("ops:read"),
+	"PUT /api/xiaocong/studio-config":         accessTokenScopeRule("ops:write"),
+	"POST /api/xiaocong/studio-config/upload": accessTokenScopeRule("ops:write"),
+
 	// router/api-router.go: /api/custom-oauth-provider, /api/ratio_sync
 	"POST /api/custom-oauth-provider/discovery": accessTokenScopeRule("option:write"),
 	"GET /api/custom-oauth-provider/":           accessTokenScopeRule("option:read"),

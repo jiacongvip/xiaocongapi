@@ -6,6 +6,7 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -79,10 +80,101 @@ func niwaaiVoiceIDValue(id string) any {
 
 // GetXiaocongDigitalHumanTTS synthesizes speech with the NiwaAI direct channel.
 // Mixcut uses public emotional voices (model_type=1). Cloned voices stay model_type=2.
+func respondXiaocongNiwaTTSRejected(c *gin.Context, msg string, retryable bool) {
+	common.ApiErrorMsg(c, msg, gin.H{
+		"acceptance":        "not_accepted",
+		"acceptance_status": "not_accepted",
+		"acceptance_state":  "not_accepted",
+		"error_code":        "XIAOCONG_SUBMIT_NOT_ACCEPTED",
+		"code":              "XIAOCONG_SUBMIT_NOT_ACCEPTED",
+		"retryable":         retryable,
+		"not_accepted":      true,
+		"pending_review":    false,
+		"processing":        false,
+		"already_submitted": false,
+		"conflict":          false,
+		"may_have_accepted": false,
+	})
+}
+
+func respondXiaocongNiwaTTSPendingReview(c *gin.Context, msg string) {
+	common.ApiErrorMsg(c, msg, gin.H{
+		"acceptance":        "pending_review",
+		"acceptance_status": "pending_review",
+		"acceptance_state":  "pending_review",
+		"error_code":        "XIAOCONG_SUBMIT_PENDING_REVIEW",
+		"code":              "XIAOCONG_SUBMIT_PENDING_REVIEW",
+		"retryable":         false,
+		"not_accepted":      false,
+		"pending_review":    true,
+		"processing":        false,
+		"already_submitted": false,
+		"conflict":          false,
+		"may_have_accepted": true,
+	})
+}
+
+// xiaocongNiwaUpstreamError 携带“提交是否可能已被上游受理”的明确语义，避免用错误文案猜受理状态。
+type xiaocongNiwaUpstreamError struct {
+	pendingReview bool
+	retryable     bool
+	message       string
+}
+
+func (e *xiaocongNiwaUpstreamError) Error() string {
+	if e == nil {
+		return ""
+	}
+	return e.message
+}
+
+func newXiaocongNiwaUpstreamError(pendingReview, retryable bool, format string, args ...any) error {
+	return &xiaocongNiwaUpstreamError{
+		pendingReview: pendingReview,
+		retryable:     retryable,
+		message:       fmt.Sprintf(format, args...),
+	}
+}
+
+func xiaocongNiwaNormalizeCode(code string) string {
+	code = strings.ToLower(strings.TrimSpace(code))
+	return strings.NewReplacer("_", "", "-", "", " ", "", ".", "").Replace(code)
+}
+
+// xiaocongNiwaExplicitRejectCode：仅明确拒绝/参数错误的业务码才允许归为未受理；
+// 未知业务码必须保守进入待核对，禁止自动重试、切引擎或转分段。
+func xiaocongNiwaExplicitRejectCode(code string) (explicit bool, retryable bool) {
+	normalized := xiaocongNiwaNormalizeCode(code)
+	switch normalized {
+	case "429", "ratelimited", "toomanyrequests":
+		return true, true
+	case "400", "401", "402", "403", "404", "405", "413", "415", "422",
+		"badrequest", "invalidrequest", "invalidparameter", "invalidparameters", "invalidparam",
+		"paramerror", "validationerror", "unauthorized", "forbidden", "notfound",
+		"paymentrequired", "insufficientbalance", "balanceinsufficient", "insufficientquota", "quotaexceeded",
+		"invalidtext", "texttoolong", "invalidvoice", "voicenotfound", "assetnotfound", "unsupportedmediatype":
+		return true, false
+	default:
+		// 408 / 409 / 425 / 5xx 业务码及未知业务码：无法确认上游是否已受理，必须待核对。
+		return false, false
+	}
+}
+
+// classifyXiaocongNiwaTTSUpstreamError 区分“上游明确拒绝/本地请求构造失败”和“发出后结果未知”。
+// 返回 (pendingReview, retryableReject)。pendingReview=true 时禁止客户端自动重提或切换引擎。
+func classifyXiaocongNiwaTTSUpstreamError(err error) (bool, bool) {
+	var upstreamErr *xiaocongNiwaUpstreamError
+	if errors.As(err, &upstreamErr) {
+		return upstreamErr.pendingReview, upstreamErr.retryable
+	}
+	// 未归类的未知错误：无法证明是明确拒绝，保守按待核对处理。
+	return true, false
+}
+
 func GetXiaocongDigitalHumanTTS(c *gin.Context) {
 	raw, err := io.ReadAll(io.LimitReader(c.Request.Body, 1<<20))
 	if err != nil {
-		common.ApiError(c, err)
+		respondXiaocongNiwaTTSRejected(c, err.Error(), false)
 		return
 	}
 	var request struct {
@@ -94,13 +186,13 @@ func GetXiaocongDigitalHumanTTS(c *gin.Context) {
 		ModelType  int    `json:"model_type"`
 	}
 	if err = common.Unmarshal(raw, &request); err != nil {
-		common.ApiError(c, err)
+		respondXiaocongNiwaTTSRejected(c, err.Error(), false)
 		return
 	}
 	request.Text = strings.TrimSpace(request.Text)
 	request.VoiceID = strings.TrimSpace(request.VoiceID)
 	if request.Text == "" {
-		common.ApiErrorMsg(c, "text is required")
+		respondXiaocongNiwaTTSRejected(c, "text is required", false)
 		return
 	}
 	request.VoiceID = xiaocongResolveVoiceID(request.VoiceID)
@@ -132,7 +224,7 @@ func GetXiaocongDigitalHumanTTS(c *gin.Context) {
 	if channel == nil {
 		channel, err = findXiaocongNiwaaiChannel()
 		if err != nil {
-			common.ApiError(c, err)
+			respondXiaocongNiwaTTSRejected(c, err.Error(), false)
 			return
 		}
 	}
@@ -141,12 +233,12 @@ func GetXiaocongDigitalHumanTTS(c *gin.Context) {
 		baseURL = strings.TrimRight(strings.TrimSpace(*channel.BaseURL), "/")
 	}
 	if baseURL == "" {
-		common.ApiErrorMsg(c, "NiwaAI channel base URL is empty")
+		respondXiaocongNiwaTTSRejected(c, "NiwaAI channel base URL is empty", false)
 		return
 	}
 	appID, secret, err := splitXiaocongNiwaaiKey(channel.Key)
 	if err != nil {
-		common.ApiError(c, err)
+		respondXiaocongNiwaTTSRejected(c, err.Error(), false)
 		return
 	}
 	path := ttsEndpointForVoice(request.ModelCode)
@@ -204,22 +296,27 @@ func GetXiaocongDigitalHumanTTS(c *gin.Context) {
 			})
 			return
 		}
-		common.ApiError(c, err)
+		pendingReview, retryableReject := classifyXiaocongNiwaTTSUpstreamError(err)
+		if pendingReview {
+			respondXiaocongNiwaTTSPendingReview(c, err.Error())
+			return
+		}
+		respondXiaocongNiwaTTSRejected(c, err.Error(), retryableReject)
 		return
 	}
 	data, _ := response["data"].(map[string]any)
 	if data == nil {
-		common.ApiErrorMsg(c, "NiwaAI TTS returned no data")
+		respondXiaocongNiwaTTSPendingReview(c, "NiwaAI TTS returned no data")
 		return
 	}
 	data, err = waitNiwaaiAudio(ctx, baseURL, appID, secret, data)
 	if err != nil {
-		common.ApiError(c, err)
+		respondXiaocongNiwaTTSPendingReview(c, err.Error())
 		return
 	}
 	audioURL := niwaaiTrim(data["audio_url"])
 	if audioURL == "" {
-		common.ApiErrorMsg(c, "NiwaAI TTS returned no audio_url")
+		respondXiaocongNiwaTTSPendingReview(c, "NiwaAI TTS returned no audio_url")
 		return
 	}
 	common.ApiSuccess(c, gin.H{
@@ -481,13 +578,14 @@ func callXiaocongNiwaai(ctx context.Context, baseURL, appID, secret, method, pat
 	if method != http.MethodGet {
 		raw, err := common.Marshal(payload)
 		if err != nil {
-			return nil, fmt.Errorf("encode NiwaAI request: %w", err)
+			// 本地请求构造失败：尚未发出，明确未受理。
+			return nil, newXiaocongNiwaUpstreamError(false, false, "encode NiwaAI request: %v", err)
 		}
 		body = bytes.NewReader(raw)
 	}
 	request, err := http.NewRequestWithContext(ctx, method, baseURL+path, body)
 	if err != nil {
-		return nil, fmt.Errorf("build NiwaAI request: %w", err)
+		return nil, newXiaocongNiwaUpstreamError(false, false, "build NiwaAI request: %v", err)
 	}
 	request.Header.Set("appId", appID)
 	request.Header.Set("timestamp", strconv.FormatInt(timestamp, 10))
@@ -497,29 +595,82 @@ func callXiaocongNiwaai(ctx context.Context, baseURL, appID, secret, method, pat
 	client := &http.Client{Timeout: xiaocongDigitalHumanTimeout}
 	response, err := client.Do(request)
 	if err != nil {
-		return nil, fmt.Errorf("NiwaAI request failed: %w", err)
+		// 请求可能已到达上游：网络错误/超时统一待核对。
+		return nil, newXiaocongNiwaUpstreamError(true, false, "NiwaAI request failed: %v", err)
 	}
 	defer response.Body.Close()
 	raw, err := io.ReadAll(io.LimitReader(response.Body, xiaocongDigitalHumanMaxBody))
 	if err != nil {
-		return nil, fmt.Errorf("read NiwaAI response: %w", err)
+		return nil, newXiaocongNiwaUpstreamError(true, false, "read NiwaAI response: %v", err)
 	}
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
-		return nil, fmt.Errorf("NiwaAI request failed (HTTP %d)", response.StatusCode)
+		retryable := false
+		pending := true
+		switch response.StatusCode {
+		case http.StatusBadRequest, http.StatusUnauthorized, http.StatusPaymentRequired, http.StatusForbidden,
+			http.StatusNotFound, http.StatusMethodNotAllowed, http.StatusRequestEntityTooLarge,
+			http.StatusUnsupportedMediaType, http.StatusUnprocessableEntity:
+			pending = false
+		case http.StatusTooManyRequests:
+			pending = false
+			retryable = true
+		default:
+			// 408 / 409 / 425 / 5xx / 3xx 及未知状态：上游可能已受理，不能当作明确拒绝。
+			pending = true
+		}
+		bodyText := strings.TrimSpace(string(raw))
+		if len(bodyText) > 240 {
+			bodyText = bodyText[:240]
+		}
+		notFoundHint := ""
+		if response.StatusCode == http.StatusNotFound {
+			// 兼容 service.IsNiwaaiAssetNotFoundError 对 404/not found 文本的识别。
+			notFoundHint = " not found"
+		}
+		if bodyText != "" {
+			return nil, newXiaocongNiwaUpstreamError(pending, retryable, "NiwaAI request failed (HTTP %d%s): %s", response.StatusCode, notFoundHint, bodyText)
+		}
+		return nil, newXiaocongNiwaUpstreamError(pending, retryable, "NiwaAI request failed (HTTP %d%s)", response.StatusCode, notFoundHint)
 	}
 	var envelope map[string]any
 	if err = common.Unmarshal(raw, &envelope); err != nil {
-		return nil, fmt.Errorf("decode NiwaAI response: %w", err)
+		// 响应已返回但损坏/解码失败：无法判断上游是否已受理，保守待核对。
+		return nil, newXiaocongNiwaUpstreamError(true, false, "decode NiwaAI response: %v", err)
 	}
-	code := fmt.Sprint(envelope["code"])
-	if code != "1" && code != "200" {
-		message := strings.TrimSpace(fmt.Sprint(envelope["msg"]))
-		if message == "" || message == "<nil>" {
+	rawCode, hasCode := envelope["code"]
+	code := ""
+	if hasCode {
+		code = strings.TrimSpace(fmt.Sprint(rawCode))
+		if code == "<nil>" {
+			code = ""
+		}
+	}
+	message := strings.TrimSpace(fmt.Sprint(envelope["msg"]))
+	if message == "" || message == "<nil>" {
+		message = ""
+	}
+	if code == "" {
+		// 缺失业务码：无法判断是否受理，保守待核对（即使有返回内容也不按成功/拒绝处理）。
+		if message == "" {
+			message = "NiwaAI 响应缺失业务码，无法确认是否受理"
+		}
+		return nil, newXiaocongNiwaUpstreamError(true, false, "%s（受理结果待核对）", message)
+	}
+	if code == "1" || code == "200" {
+		return envelope, nil
+	}
+	explicitReject, retryable := xiaocongNiwaExplicitRejectCode(code)
+	if explicitReject {
+		if message == "" {
 			message = "NiwaAI request failed"
 		}
-		return nil, fmt.Errorf("%s", message)
+		return nil, newXiaocongNiwaUpstreamError(false, retryable, "%s", message)
 	}
-	return envelope, nil
+	// 未知业务码：不能仅凭非成功码就判定未受理，统一进入待核对。
+	if message == "" {
+		message = "NiwaAI 返回未知业务码"
+	}
+	return nil, newXiaocongNiwaUpstreamError(true, false, "%s（业务码 %s，受理结果待核对）", message, code)
 }
 
 

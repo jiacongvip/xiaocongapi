@@ -29,6 +29,11 @@ func DecompressRequestMiddleware() gin.HandlerFunc {
 			c.Next()
 			return
 		}
+		// 桌面端更新包上传由控制器按 2GB 上限自行校验，不能套用全局 128MB 请求体限制。
+		if c.Request.Method == http.MethodPost && c.Request.URL.Path == "/api/xiaocong/updates/upload" {
+			c.Next()
+			return
+		}
 		maxMB := constant.MaxRequestBodyMB
 		if maxMB <= 0 {
 			maxMB = 32

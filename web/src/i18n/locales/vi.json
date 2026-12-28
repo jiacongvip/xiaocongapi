@@ -7475,6 +7475,7 @@
     "Write a prompt and try it": "Nhập lời nhắc và thử",
     "Try in the playground": "Thử trong playground",
     "API open platform": "Nền tảng API",
-    "This will permanently delete the API key \"{{name}}\". This action cannot be undone.": "Thao tác này sẽ xóa vĩnh viễn khóa API \"{{name}}\". Không thể hoàn tác."
+    "This will permanently delete the API key \"{{name}}\". This action cannot be undone.": "Thao tác này sẽ xóa vĩnh viễn khóa API \"{{name}}\". Không thể hoàn tác.",
+    "AI Gateway": "Cổng AI"
   }
 }

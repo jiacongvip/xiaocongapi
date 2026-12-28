@@ -26,6 +26,7 @@ import {
   Key,
   LayoutDashboard,
   ListTodo,
+  Network,
   PlugZap,
   Radio,
   ServerCog,
@@ -111,7 +112,7 @@ export function useSidebarData(badges: SidebarBadges = {}): SidebarData {
           },
         ],
       },
-            {
+      {
         id: 'admin',
         title: t('Admin'),
         items: [
@@ -159,8 +160,14 @@ export function useSidebarData(badges: SidebarBadges = {}): SidebarData {
             requiredRole: ROLE.SUPER_ADMIN,
           },
           {
+            title: t('AI Gateway'),
+            url: '/gateway',
+            icon: Network,
+            requiredRole: ROLE.SUPER_ADMIN,
+          },
+          {
             title: t('API Docs'),
-            url: '/interface-docs',
+            url: '/docs',
             icon: FileText,
             requiredRole: ROLE.SUPER_ADMIN,
           },

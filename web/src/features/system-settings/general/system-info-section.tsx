@@ -17,10 +17,14 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { zodResolver } from '@hookform/resolvers/zod'
+import { useQueryClient } from '@tanstack/react-query'
+import { useRef, useState } from 'react'
 import type { Resolver } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
+import { toast } from 'sonner'
 import * as z from 'zod'
 
+import { Button } from '@/components/ui/button'
 import {
   Form,
   FormControl,
@@ -32,6 +36,10 @@ import {
 } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
+import { handleServerError } from '@/lib/handle-server-error'
+import { requireServerSuccess } from '@/lib/server-error-message'
+
+import { resetSystemLogo, uploadSystemLogo } from '../api'
 
 import { FormDirtyIndicator } from '../components/form-dirty-indicator'
 import { FormNavigationGuard } from '../components/form-navigation-guard'
@@ -77,6 +85,13 @@ function normalizeValue(value: unknown): string {
 export function SystemInfoSection({ defaultValues }: SystemInfoSectionProps) {
   const { t } = useTranslation()
   const updateOption = useUpdateOption()
+  const queryClient = useQueryClient()
+  const logoInputRef = useRef<HTMLInputElement>(null)
+  const [logoUploading, setLogoUploading] = useState(false)
+  const [logoResetting, setLogoResetting] = useState(false)
+  const [logoOriginal, setLogoOriginal] = useState(
+    normalizeValue(defaultValues.Logo)
+  )
 
   const normalizedDefaults: SystemInfoFormValues = {
     SystemName: normalizeValue(defaultValues.SystemName),
@@ -140,6 +155,64 @@ export function SystemInfoSection({ defaultValues }: SystemInfoSectionProps) {
         }
       },
     })
+
+  const refreshLogoStatus = () => {
+    queryClient.invalidateQueries({ queryKey: ['system-options'] })
+    queryClient.invalidateQueries({ queryKey: ['status'] })
+    try {
+      window.localStorage.removeItem('status')
+    } catch {
+      /* ignore */
+    }
+  }
+
+  const handleLogoUpload = async (file: File | undefined) => {
+    if (!file) return
+    if (!/^image\/(png|jpeg|webp|gif)$/.test(file.type)) {
+      toast.error('仅支持 PNG / JPG / WebP / GIF 格式的 Logo 图片')
+      return
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      toast.error('Logo 图片不能超过 10 MB')
+      return
+    }
+    setLogoUploading(true)
+    try {
+      const uploaded = requireServerSuccess(
+        (await uploadSystemLogo(file)) as {
+          success: boolean
+          data?: { url?: string }
+          message?: string
+        }
+      )
+      const url = String(uploaded?.data?.url || '').trim()
+      if (!url) throw new Error('上传成功但未返回 Logo 地址')
+      form.resetField('Logo', { defaultValue: url })
+      setLogoOriginal('')
+      refreshLogoStatus()
+      toast.success('Logo 已更新')
+    } catch (error) {
+      handleServerError(error, 'Logo 上传失败')
+    } finally {
+      setLogoUploading(false)
+      if (logoInputRef.current) logoInputRef.current.value = ''
+    }
+  }
+
+  const handleLogoReset = async () => {
+    setLogoResetting(true)
+    try {
+      requireServerSuccess(await resetSystemLogo())
+      form.resetField('Logo', { defaultValue: '' })
+      setLogoOriginal('')
+      refreshLogoStatus()
+      toast.success('已恢复默认 Logo')
+    } catch (error) {
+      handleServerError(error, '恢复默认 Logo 失败')
+    } finally {
+      setLogoResetting(false)
+    }
+  }
 
   return (
     <>
@@ -219,15 +292,65 @@ export function SystemInfoSection({ defaultValues }: SystemInfoSectionProps) {
                 name='Logo'
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>{t('Logo URL')}</FormLabel>
+                    <FormLabel>{t('Logo')}</FormLabel>
                     <FormControl>
-                      <Input
-                        placeholder={t('https://example.com/logo.png')}
-                        {...field}
-                      />
+                      <div className='space-y-2'>
+                        <div className='flex items-center gap-3'>
+                          <div className='bg-background flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-md border'>
+                            {field.value ? (
+                              <img
+                                src={field.value}
+                                alt='Logo preview'
+                                className='size-full object-contain'
+                              />
+                            ) : (
+                              <span className='text-muted-foreground text-center text-[10px] leading-tight'>
+                                默认
+                                <br />
+                                Logo
+                              </span>
+                            )}
+                          </div>
+                          <div className='flex flex-wrap items-center gap-2'>
+                            <input
+                              ref={logoInputRef}
+                              type='file'
+                              accept='image/png,image/jpeg,image/webp,image/gif'
+                              className='hidden'
+                              onChange={(e) =>
+                                void handleLogoUpload(e.target.files?.[0])
+                              }
+                            />
+                            <Button
+                              type='button'
+                              size='sm'
+                              variant='outline'
+                              disabled={logoUploading || logoResetting}
+                              onClick={() => logoInputRef.current?.click()}
+                            >
+                              {logoUploading ? '上传中…' : '上传 Logo'}
+                            </Button>
+                            {field.value || logoOriginal ? (
+                              <Button
+                                type='button'
+                                size='sm'
+                                variant='ghost'
+                                disabled={logoUploading || logoResetting}
+                                onClick={() => void handleLogoReset()}
+                              >
+                                {logoResetting ? '恢复中…' : '恢复默认'}
+                              </Button>
+                            ) : null}
+                          </div>
+                        </div>
+                        <Input
+                          placeholder={t('https://example.com/logo.png')}
+                          {...field}
+                        />
+                      </div>
                     </FormControl>
                     <FormDescription>
-                      {t('URL to your logo image (optional)')}
+                      上传图片后立即生效；也可以直接填写 Logo 图片 URL。支持 PNG / JPG / WebP / GIF，建议使用透明底或正方形图标，最大 10 MB。
                     </FormDescription>
                     <FormMessage />
                   </FormItem>

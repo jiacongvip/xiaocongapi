@@ -1,0 +1,12 @@
+# 可选：从本仓库源码构建小葱定制 new-api 镜像。
+# 必须与 docker-compose.yml 叠加使用，仅用于源码构建路径：
+#   docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
+#
+# 使用已发布的小葱预构建镜像时不要加载本文件，也不要加 --build：
+#   XIAOCONG_NEW_API_IMAGE=<小葱发布镜像:版本> docker compose pull new-api
+#   XIAOCONG_NEW_API_IMAGE=<小葱发布镜像:版本> docker compose up -d
+services:
+  new-api:
+    build:
+      context: .
+      dockerfile: Dockerfile

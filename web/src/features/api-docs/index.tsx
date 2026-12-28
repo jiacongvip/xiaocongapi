@@ -171,6 +171,30 @@ export function ApiDocsPage() {
 
           <Card>
             <CardHeader>
+              <CardTitle>智能网关</CardTitle>
+              <CardDescription>
+                按后台配置的工作流统一提交任务、查询结果，sk- 令牌
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <Endpoint
+                method='POST'
+                path='/v1/xiaocong/gateway/task'
+                desc='提交任务：传 api_code、可选 xianlu 和业务字段，立即返回网关任务 ID。'
+              />
+              <Endpoint
+                method='GET'
+                path='/v1/xiaocong/gateway/task/:id'
+                desc='查询任务状态（pending / running / success / failed）和 result。'
+              />
+              <p className='text-muted-foreground pt-2 text-xs leading-5'>
+                字段映射、默认值、同步直出 / 异步轮询、多线路切换都在后台「智能网关」页配置；详细接入说明见开发者文档 /docs。
+              </p>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
               <CardTitle>平台通用接口</CardTitle>
               <CardDescription>
                 OpenAI / Claude 兼容协议，走渠道和模型计费
