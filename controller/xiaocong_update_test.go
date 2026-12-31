@@ -100,12 +100,12 @@ func TestXiaocongUpdatePublishAndDownload(t *testing.T) {
 	assert.Equal(t, hex.EncodeToString(macHash[:]), manifest.DmgSHA256)
 	assert.Equal(t, int64(len(winBytes)), manifest.ExeSizeBytes)
 	assert.Equal(t, hex.EncodeToString(winHash[:]), manifest.ExeSHA256)
-	assert.Equal(t, "https://example.test/xiaocongseek/files/xiaocongseek-0.2.3-rc.1-mac-arm64-unsigned.dmg", manifest.DmgURL)
-	assert.Equal(t, "https://example.test/xiaocongseek/files/xiaocongseek-0.2.3-rc.1-win-x64-unsigned.exe", manifest.ExeURL)
+	assert.Equal(t, "https://example.test/xiaocongseek/files/xiaocong-0.2.3-rc.1-mac-arm64-unsigned.dmg", manifest.DmgURL)
+	assert.Equal(t, "https://example.test/xiaocongseek/files/xiaocong-0.2.3-rc.1-win-x64-unsigned.exe", manifest.ExeURL)
 	assert.Equal(t, hex.EncodeToString(macHash[:]), manifest.Platforms["darwin-arm64"].SHA256)
 
 	// 下载支持 Range（断点续传），且不暴露其他文件。
-	downloadPath := "/xiaocongseek/files/xiaocongseek-0.2.3-rc.1-mac-arm64-unsigned.dmg"
+	downloadPath := "/xiaocongseek/files/xiaocong-0.2.3-rc.1-mac-arm64-unsigned.dmg"
 	request := httptest.NewRequest(http.MethodGet, downloadPath, nil)
 	request.Header.Set("Range", "bytes=0-3")
 	recorder = httptest.NewRecorder()

@@ -196,6 +196,9 @@ func TestDecideRelayRetryReasons(t *testing.T) {
 	upstream := func(status int) *types.NewAPIError {
 		return types.NewOpenAIError(errors.New("upstream"), types.ErrorCodeBadResponseStatusCode, status)
 	}
+	legacy := func(status int) *types.NewAPIError {
+		return types.NewErrorWithStatusCode(errors.New("upstream"), types.ErrorCode("legacy_test"), status)
+	}
 	for _, tc := range []struct {
 		name    string
 		err     *types.NewAPIError
@@ -203,13 +206,23 @@ func TestDecideRelayRetryReasons(t *testing.T) {
 		setup   func(*gin.Context)
 		want    PolicyDecision
 	}{
-		{name: "retry status matched", err: upstream(http.StatusTooManyRequests), retries: 1, want: PolicyDecision{Action: "retry", Reason: "retry_status_matched", Source: "global"}},
-		{name: "status outside retry rules", err: upstream(http.StatusBadRequest), retries: 1, want: PolicyDecision{Action: "stop", Reason: "status_not_retryable", Source: "global"}},
-		{name: "attempt budget exhausted", err: upstream(http.StatusTooManyRequests), retries: 0, want: PolicyDecision{Action: "stop", Reason: "attempt_budget_exhausted", Source: "global"}},
-		{name: "always skipped status", err: upstream(http.StatusGatewayTimeout), retries: 1, want: PolicyDecision{Action: "stop", Reason: "system_retry_exclusion", Source: "system"}},
+		{name: "retry status matched", err: legacy(http.StatusTooManyRequests), retries: 1, want: PolicyDecision{Action: "retry", Reason: "retry_status_matched", Source: "global"}},
+		{name: "status outside retry rules", err: legacy(http.StatusBadRequest), retries: 1, want: PolicyDecision{Action: "stop", Reason: "status_not_retryable", Source: "global"}},
+		{name: "attempt budget exhausted", err: legacy(http.StatusTooManyRequests), retries: 0, want: PolicyDecision{Action: "stop", Reason: "attempt_budget_exhausted", Source: "global"}},
+		{name: "always skipped status", err: legacy(http.StatusGatewayTimeout), retries: 1, want: PolicyDecision{Action: "stop", Reason: "system_retry_exclusion", Source: "system"}},
 		{name: "success status never retries", err: upstream(http.StatusOK), retries: 1, want: PolicyDecision{Action: "stop", Reason: "system_retry_exclusion", Source: "system"}},
+		{name: "upstream failure switches without retry budget", err: upstream(http.StatusForbidden), retries: 0, want: PolicyDecision{Action: "retry", Reason: "upstream_failover", Source: "system"}},
+		{name: "upstream connection failure switches", err: types.NewErrorWithStatusCode(errors.New("dial failed"), types.ErrorCodeDoRequestFailed, http.StatusBadGateway), retries: 0, want: PolicyDecision{Action: "retry", Reason: "upstream_failover", Source: "system"}},
+		{name: "local error does not switch", err: types.NewErrorWithStatusCode(errors.New("bad request"), types.ErrorCodeBadRequestBody, http.StatusBadRequest), retries: 1, want: PolicyDecision{Action: "stop", Reason: "status_not_retryable", Source: "global"}},
+		{name: "upstream model not found switches", err: types.NewOpenAIError(errors.New("model not found"), types.ErrorCodeModelNotFound, http.StatusNotFound), retries: 0, want: PolicyDecision{Action: "retry", Reason: "upstream_failover", Source: "system"}},
+		{name: "same channel pin does not switch to other channels", err: upstream(http.StatusForbidden), retries: 0, setup: func(c *gin.Context) {
+			GetChannelConstraints(c).AddPin(dto.ChannelPin{ChannelId: 1, Source: dto.PinSourceOriginTask, Rank: dto.PinRankOriginTask, RetryMode: dto.PinRetrySameChannel})
+		}, want: PolicyDecision{Action: "stop", Reason: "attempt_budget_exhausted", Source: "global"}},
+		{name: "committed response does not switch", err: upstream(http.StatusForbidden), retries: 1, setup: func(c *gin.Context) {
+			c.Writer.WriteHeaderNow()
+		}, want: PolicyDecision{Action: "stop", Reason: "response_committed", Source: "system"}},
 		{name: "skip retry error", err: types.NewErrorWithStatusCode(errors.New("local"), types.ErrorCodeInvalidRequest, http.StatusBadRequest, types.ErrOptionWithSkipRetry()), retries: 1, want: PolicyDecision{Action: "stop", Reason: "non_retryable_error", Source: "system"}},
-		{name: "channel error retries without budget", err: types.NewError(errors.New("no key"), types.ErrorCodeChannelNoAvailableKey), retries: 0, want: PolicyDecision{Action: "retry", Reason: "channel_error", Source: "system"}},
+		{name: "channel error switches without budget", err: types.NewError(errors.New("no key"), types.ErrorCodeChannelNoAvailableKey), retries: 0, want: PolicyDecision{Action: "retry", Reason: "upstream_failover", Source: "system"}},
 		{name: "single attempt pin", err: upstream(http.StatusTooManyRequests), retries: 1, setup: func(c *gin.Context) {
 			GetChannelConstraints(c).AddPin(dto.ChannelPin{ChannelId: 1, Source: dto.PinSourceToken, Rank: dto.PinRankToken, RetryMode: dto.PinRetrySingleAttempt})
 		}, want: PolicyDecision{Action: "stop", Reason: "pinned_channel", Source: "channel_constraint"}},
@@ -253,7 +266,7 @@ func TestRequestPolicyEventsReachLogAdminInfo(t *testing.T) {
 	assert.Equal(t, "default", events[0].Group)
 	assert.Equal(t, PolicyDecision{Action: "failure", Reason: "upstream_failure", Source: "upstream"}, events[1].Decision)
 	assert.Equal(t, http.StatusUnauthorized, events[1].Status)
-	assert.Equal(t, PolicyDecision{Action: "stop", Reason: "attempt_budget_exhausted", Source: "global"}, events[2].Decision)
+	assert.Equal(t, PolicyDecision{Action: "retry", Reason: "upstream_failover", Source: "system"}, events[2].Decision)
 	assert.Equal(t, "channel_disable_requested", events[2].Health, "the health entry follows the automatic disable rules")
 	common.SetContextKey(c, constant.ContextKeyChannelIsMultiKey, true)
 	RecordPolicyFailure(c, 7, apiErr, DecideRelayRetry(c, apiErr, 0))

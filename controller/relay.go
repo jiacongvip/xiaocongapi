@@ -174,16 +174,33 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 	relayInfo.RetryIndex = 0
 	relayInfo.LastError = nil
 
-	for ; retryParam.GetRetry() <= common.RetryTimes; retryParam.IncreaseRetry() {
+	failoverMode := false
+	attemptIndex := 0
+	for {
 		relayInfo.StreamStatus = nil
 		relayInfo.PerformanceBusinessRejection = false
 		relayInfo.PerformanceOutputTokens = 0
-		relayInfo.RetryIndex = retryParam.GetRetry()
-		channel, channelErr := getChannel(c, relayInfo, retryParam)
-		if channelErr != nil {
-			logger.LogError(c, channelErr.Error())
-			newAPIError = channelErr
-			break
+		relayInfo.RetryIndex = attemptIndex
+		var channel *model.Channel
+		var channelErr *types.NewAPIError
+		if failoverMode {
+			channel, channelErr = getFailoverChannel(c, relayInfo, retryParam)
+			if channelErr != nil {
+				logger.LogError(c, channelErr.Error())
+				newAPIError = channelErr
+				break
+			}
+			if channel == nil {
+				// 所有候选渠道均已尝试，保留最后一次上游错误
+				break
+			}
+		} else {
+			channel, channelErr = getChannel(c, relayInfo, retryParam)
+			if channelErr != nil {
+				logger.LogError(c, channelErr.Error())
+				newAPIError = channelErr
+				break
+			}
 		}
 		service.AppendUsedChannel(c, channel.Id)
 		if billingErr := service.PrepareTieredBillingForSelectedGroup(c, relayInfo); billingErr != nil {
@@ -230,6 +247,17 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 		if decision.Action != "retry" {
 			break
 		}
+		if decision.Reason == "upstream_failover" {
+			service.RecordUpstreamFailoverChannel(c, channel.Id)
+			failoverMode = true
+			attemptIndex++
+			continue
+		}
+		retryParam.IncreaseRetry()
+		if retryParam.GetRetry() > common.RetryTimes {
+			break
+		}
+		attemptIndex++
 	}
 
 	useChannel := c.GetStringSlice("use_channel")
@@ -319,6 +347,29 @@ func getChannel(c *gin.Context, info *relaycommon.RelayInfo, retryParam *service
 		return nil, types.NewError(errors.New(i18n.T(c, i18n.MsgRelayRetryNoAvailableChannel, map[string]any{"Group": selectGroup, "Model": info.OriginModelName})), types.ErrorCodeGetChannelFailed, types.ErrOptionWithSkipRetry())
 	}
 
+	return setupSelectedChannel(c, info, channel, selectGroup)
+}
+
+func getFailoverChannel(c *gin.Context, info *relaycommon.RelayInfo, retryParam *service.RetryParam) (*model.Channel, *types.NewAPIError) {
+	for {
+		channel, selectGroup, err := service.SelectUpstreamFailoverChannel(retryParam, info.UsingGroup)
+		if err != nil {
+			return nil, types.NewError(errors.New(i18n.T(c, i18n.MsgRelayRetryGetChannelFailed, map[string]any{"Group": selectGroup, "Model": info.OriginModelName, "Error": err.Error()})), types.ErrorCodeGetChannelFailed, types.ErrOptionWithSkipRetry())
+		}
+		if channel == nil {
+			return nil, nil
+		}
+		selected, setupErr := setupSelectedChannel(c, info, channel, selectGroup)
+		if setupErr != nil {
+			logger.LogError(c, setupErr.Error())
+			service.RecordUpstreamFailoverChannel(c, channel.Id)
+			continue
+		}
+		return selected, nil
+	}
+}
+
+func setupSelectedChannel(c *gin.Context, info *relaycommon.RelayInfo, channel *model.Channel, selectGroup string) (*model.Channel, *types.NewAPIError) {
 	info.PriceData.GroupRatioInfo = helper.HandleGroupRatio(c, info)
 
 	service.RequestPolicy(c).BeginAttempt(channel, selectGroup)

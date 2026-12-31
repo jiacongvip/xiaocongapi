@@ -294,7 +294,7 @@ func UploadXiaocongUpdate(c *gin.Context) {
 		common.ApiErrorStatus(c, http.StatusBadRequest, common.NewMessage(fmt.Sprintf("%s 平台必须上传 %s 文件", platform, spec.ext)))
 		return
 	}
-	fileName := fmt.Sprintf("xiaocongseek-%s-%s%s", version, spec.slug, spec.ext)
+	fileName := fmt.Sprintf("xiaocong-%s-%s%s", version, spec.slug, spec.ext)
 	info, err := storeXiaocongUpdateArtifact(header, fileName)
 	if err != nil {
 		common.ApiErrorStatus(c, http.StatusInternalServerError, common.NewMessage("保存安装包失败: "+err.Error()))

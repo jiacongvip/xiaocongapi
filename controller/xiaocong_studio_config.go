@@ -19,7 +19,7 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// XiaocongStudioConfig 是 Xiaocongseek 客户端的统一远端总控配置：
+// XiaocongStudioConfig 是 Xiaocong 客户端的统一远端总控配置：
 // 管理员在小葱 API 后台（系统设置 → 运营设置 → 客户端工作台总控）维护，
 // 客户端通过 GET /api/client/studio-config（携带用户 sk- token）拉取并热更新。
 const studioConfigOptionKey = "XiaocongStudioConfig"

@@ -111,6 +111,18 @@ func GetChannel(
 	retry int,
 	filters []dto.ChannelFilter,
 ) (*Channel, error) {
+	return GetChannelExcluding(group, model, retry, filters, nil)
+}
+
+// GetChannelExcluding is GetChannel with an optional set of channel IDs to
+// skip (used by same-request upstream failover).
+func GetChannelExcluding(
+	group string,
+	model string,
+	retry int,
+	filters []dto.ChannelFilter,
+	excluded map[int]struct{},
+) (*Channel, error) {
 	var abilities []Ability
 	err := DB.Where(commonGroupCol+" = ? and model = ? and enabled = ?", group, model, true).Order("priority DESC, weight DESC").Find(&abilities).Error
 	if err != nil {
@@ -126,6 +138,7 @@ func GetChannel(
 		}
 		abilities = filterAbilitiesByConstraints(abilities, model, filters)
 	}
+	abilities = excludeAbilityChannels(abilities, excluded)
 	if len(abilities) > 0 {
 		priorities := make([]int64, 0)
 		seen := make(map[int64]bool)
@@ -170,6 +183,19 @@ func GetChannel(
 	}
 	err = DB.First(&channel, "id = ?", channel.Id).Error
 	return &channel, err
+}
+
+func excludeAbilityChannels(abilities []Ability, excluded map[int]struct{}) []Ability {
+	if len(abilities) == 0 || len(excluded) == 0 {
+		return abilities
+	}
+	kept := make([]Ability, 0, len(abilities))
+	for _, ability := range abilities {
+		if _, skip := excluded[ability.ChannelId]; !skip {
+			kept = append(kept, ability)
+		}
+	}
+	return kept
 }
 
 // filterAbilitiesByConstraints applies the same ChannelSatisfiesFilters

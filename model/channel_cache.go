@@ -120,9 +120,21 @@ func GetRandomSatisfiedChannel(
 	retry int,
 	filters []dto.ChannelFilter,
 ) (*Channel, error) {
+	return GetRandomSatisfiedChannelExcluding(group, model, retry, filters, nil)
+}
+
+// GetRandomSatisfiedChannelExcluding is GetRandomSatisfiedChannel with an
+// optional set of channel IDs to skip (used by same-request upstream failover).
+func GetRandomSatisfiedChannelExcluding(
+	group string,
+	model string,
+	retry int,
+	filters []dto.ChannelFilter,
+	excluded map[int]struct{},
+) (*Channel, error) {
 	// if memory cache is disabled, get channel directly from database
 	if !common.MemoryCacheEnabled {
-		return GetChannel(group, model, retry, filters)
+		return GetChannelExcluding(group, model, retry, filters, excluded)
 	}
 
 	channelSyncLock.RLock()
@@ -136,6 +148,11 @@ func GetRandomSatisfiedChannel(
 		normalizedModel := ratio_setting.RoutingMatchModelName(model)
 		channels, _ = filterCandidateIDs(group2model2channels[group][normalizedModel], model, filters)
 	}
+
+	// Exclude already-failed channels after resolving the candidate set, so
+	// excluding every exact-model channel never falls back to a different
+	// normalized-model pool.
+	channels = excludeChannelIDs(channels, excluded)
 
 	if len(channels) == 0 {
 		return nil, nil
@@ -214,6 +231,19 @@ func GetRandomSatisfiedChannel(
 	}
 	// return null if no channel is not found
 	return nil, errors.New("channel not found")
+}
+
+func excludeChannelIDs(ids []int, excluded map[int]struct{}) []int {
+	if len(ids) == 0 || len(excluded) == 0 {
+		return ids
+	}
+	kept := make([]int, 0, len(ids))
+	for _, id := range ids {
+		if _, skip := excluded[id]; !skip {
+			kept = append(kept, id)
+		}
+	}
+	return kept
 }
 
 func CacheGetChannel(id int) (*Channel, error) {

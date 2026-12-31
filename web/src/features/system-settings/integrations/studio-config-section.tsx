@@ -643,7 +643,7 @@ export function StudioConfigSection() {
       <div className='flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3'>
         <div className='space-y-0.5'>
           <div className='text-sm font-medium'>
-            统一远程控制 Xiaocongseek 桌面客户端
+            统一远程控制 Xiaocong 桌面客户端
             <span className='text-muted-foreground ml-2 text-xs'>
               当前版本：{cfg.version || '未发布'}
               {cfg.updatedAt ? ` · 更新于 ${new Date(cfg.updatedAt).toLocaleString()}` : ''}

@@ -76,6 +76,95 @@ func (p *RetryParam) ResetRetryNextTry() {
 	p.resetNextTry = true
 }
 
+const upstreamFailoverExcludedKey = "upstream_failover_excluded_channels"
+
+// UpstreamFailoverExcludedChannels returns the channel IDs already tried and
+// failed during upstream failover for the current request.
+func UpstreamFailoverExcludedChannels(c *gin.Context) map[int]struct{} {
+	if c == nil {
+		return nil
+	}
+	if value, exists := c.Get(upstreamFailoverExcludedKey); exists {
+		if excluded, ok := value.(map[int]struct{}); ok && excluded != nil {
+			return excluded
+		}
+	}
+	excluded := make(map[int]struct{})
+	c.Set(upstreamFailoverExcludedKey, excluded)
+	return excluded
+}
+
+// RecordUpstreamFailoverChannel marks a channel as failed for the current
+// request so subsequent failover attempts will not select it again.
+func RecordUpstreamFailoverChannel(c *gin.Context, channelID int) {
+	if c == nil || channelID <= 0 {
+		return
+	}
+	excluded := UpstreamFailoverExcludedChannels(c)
+	excluded[channelID] = struct{}{}
+	c.Set(upstreamFailoverExcludedKey, excluded)
+}
+
+// SelectUpstreamFailoverChannel picks another channel for the request while
+// excluding channels that have already failed for this request. When the token
+// uses the "auto" group, it prefers remaining candidates in the current group
+// first and then falls back to other enabled auto groups.
+func SelectUpstreamFailoverChannel(param *RetryParam, group string) (*model.Channel, string, error) {
+	if param == nil {
+		return nil, group, errors.New("retry param is nil")
+	}
+	if group == "" {
+		group = param.TokenGroup
+	}
+	if group == "" && param.Ctx != nil {
+		group = common.GetContextKeyString(param.Ctx, constant.ContextKeyUsingGroup)
+	}
+	filters := GetChannelConstraints(param.Ctx).Filters
+	excluded := UpstreamFailoverExcludedChannels(param.Ctx)
+	isAuto := group == "auto" || param.TokenGroup == "auto"
+
+	if isAuto {
+		if param.Ctx == nil {
+			return nil, group, nil
+		}
+		userGroup := common.GetContextKeyString(param.Ctx, constant.ContextKeyUserGroup)
+		autoGroups := GetRequestAutoGroups(param.Ctx, userGroup)
+		// Prefer remaining candidates in the currently selected concrete group.
+		ordered := make([]string, 0, len(autoGroups))
+		if group != "auto" {
+			for _, autoGroup := range autoGroups {
+				if autoGroup == group {
+					ordered = append(ordered, autoGroup)
+					break
+				}
+			}
+		}
+		for _, autoGroup := range autoGroups {
+			if group != "auto" && autoGroup == group {
+				continue
+			}
+			ordered = append(ordered, autoGroup)
+		}
+		for _, autoGroup := range ordered {
+			channel, err := model.GetRandomSatisfiedChannelExcluding(autoGroup, param.ModelName, 0, filters, excluded)
+			if err != nil {
+				return nil, autoGroup, err
+			}
+			if channel != nil {
+				common.SetContextKey(param.Ctx, constant.ContextKeyAutoGroup, autoGroup)
+				return channel, autoGroup, nil
+			}
+		}
+		return nil, group, nil
+	}
+
+	if group == "" {
+		return nil, group, nil
+	}
+	channel, err := model.GetRandomSatisfiedChannelExcluding(group, param.ModelName, 0, filters, excluded)
+	return channel, group, err
+}
+
 // CacheGetRandomSatisfiedChannel tries to get a random channel that satisfies the requirements.
 // 尝试获取一个满足要求的随机渠道。
 //

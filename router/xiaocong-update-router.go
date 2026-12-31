@@ -6,7 +6,7 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// SetXiaocongUpdateRouter registers the Xiaocongseek desktop update feed,
+// SetXiaocongUpdateRouter registers the Xiaocong desktop update feed,
 // installer downloads and root-only release management endpoints.
 func SetXiaocongUpdateRouter(router *gin.Engine) {
 	public := router.Group("/xiaocongseek")

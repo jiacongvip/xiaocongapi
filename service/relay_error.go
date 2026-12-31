@@ -1,10 +1,12 @@
 package service
 
 import (
+	"net/http"
 	"time"
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/constant"
+	"github.com/QuantumNous/new-api/dto"
 	"github.com/QuantumNous/new-api/logger"
 	"github.com/QuantumNous/new-api/model"
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
@@ -21,6 +23,9 @@ func DecideRelayRetry(c *gin.Context, err *types.NewAPIError, retryTimes int) Po
 	if err == nil {
 		return PolicyDecision{Action: "stop", Reason: "request_completed", Source: "system"}
 	}
+	if c != nil && c.Request != nil && c.Request.Context().Err() != nil {
+		return PolicyDecision{Action: "stop", Reason: "request_canceled", Source: "client"}
+	}
 	if ShouldSkipRetryAfterChannelAffinityFailure(c) {
 		source := RequestPolicy(c).SessionModeSource
 		if source == "" {
@@ -31,8 +36,13 @@ func DecideRelayRetry(c *gin.Context, err *types.NewAPIError, retryTimes int) Po
 	if GetChannelConstraints(c).SuppressesRetry() {
 		return PolicyDecision{Action: "stop", Reason: "pinned_channel", Source: "channel_constraint"}
 	}
-	if types.IsChannelError(err) {
-		return PolicyDecision{Action: "retry", Reason: "channel_error", Source: "system"}
+	if IsUpstreamFailoverError(err) {
+		if isResponseBodyCommitted(c) {
+			return PolicyDecision{Action: "stop", Reason: "response_committed", Source: "system"}
+		}
+		if pin, found, _ := GetChannelConstraints(c).ResolvedPin(); !found || pin.RetryMode != dto.PinRetrySameChannel {
+			return PolicyDecision{Action: "retry", Reason: "upstream_failover", Source: "system"}
+		}
 	}
 	if types.IsSkipRetryError(err) {
 		return PolicyDecision{Action: "stop", Reason: "non_retryable_error", Source: "system"}
@@ -54,6 +64,71 @@ func DecideRelayRetry(c *gin.Context, err *types.NewAPIError, retryTimes int) Po
 		return PolicyDecision{Action: "retry", Reason: "retry_status_matched", Source: "global"}
 	}
 	return PolicyDecision{Action: "stop", Reason: "status_not_retryable", Source: "global"}
+}
+
+// isResponseBodyCommitted reports whether an HTTP response (or stream data)
+// has already been written to the client. WebSocket upgrades (HTTP 101) use
+// their own frame protocol and are not treated as a committed HTTP body.
+func isResponseBodyCommitted(c *gin.Context) bool {
+	return c != nil && c.Writer != nil && c.Writer.Written() && c.Writer.Status() != http.StatusSwitchingProtocols
+}
+
+// IsUpstreamFailoverError reports whether err represents an upstream failure
+// that may succeed on another channel in the same group/model (HTTP error,
+// connection failure, malformed/empty upstream response, etc.). Local errors
+// and explicitly non-retryable errors are excluded.
+func IsUpstreamFailoverError(err *types.NewAPIError) bool {
+	if err == nil {
+		return false
+	}
+	if types.IsChannelError(err) {
+		if err.StatusCode >= 200 && err.StatusCode < 300 {
+			return false
+		}
+		return true
+	}
+	if types.IsSkipRetryError(err) {
+		return false
+	}
+	if err.StatusCode >= 200 && err.StatusCode < 300 {
+		return false
+	}
+	code := err.GetErrorCode()
+	switch code {
+	case types.ErrorCodeInvalidRequest,
+		types.ErrorCodeJsonMarshalFailed,
+		types.ErrorCodeReadRequestBodyFailed,
+		types.ErrorCodeConvertRequestFailed,
+		types.ErrorCodeAccessDenied,
+		types.ErrorCodeBadRequestBody,
+		types.ErrorCodeInvalidApiType,
+		types.ErrorCodeGenRelayInfoFailed,
+		types.ErrorCodeGetChannelFailed,
+		types.ErrorCodeCountTokenFailed,
+		types.ErrorCodeModelPriceError,
+		types.ErrorCodeQueryDataError,
+		types.ErrorCodeUpdateDataError,
+		types.ErrorCodeInsufficientUserQuota,
+		types.ErrorCodePreConsumeTokenQuotaFailed,
+		types.ErrorCodeSensitiveWordsDetected:
+		return false
+	}
+	switch err.GetErrorType() {
+	case types.ErrorTypeNewAPIError:
+		switch code {
+		case types.ErrorCodeDoRequestFailed,
+			types.ErrorCodeBadResponseStatusCode,
+			types.ErrorCodeBadResponse,
+			types.ErrorCodeBadResponseBody,
+			types.ErrorCodeReadResponseBodyFailed,
+			types.ErrorCodeEmptyResponse,
+			types.ErrorCodeAwsInvokeError:
+			return true
+		}
+		return false
+	default:
+		return true
+	}
 }
 
 func ShouldRetryRelayError(c *gin.Context, openaiErr *types.NewAPIError, retryTimes int) bool {
